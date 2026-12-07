@@ -16,7 +16,8 @@ class Notifier:
     def send_deal(self, c, d, h, peers, loc, reason) -> SendResult:
         text, buttons, photo = deal_message(c, d, h, peers, loc, reason)
         res = self.client.send_rich(text, buttons, photo)
-        log.info("alert %s %s@%s -> %s %s", reason, c.get("name"), c.get("platform"), res.status, res.error or "")
+        log.info("alert %s %s@%s -> %s (%s) %s", reason, c.get("name"), c.get("platform"), res.status, res.kind,
+                 res.error or "")
         return res
 
     def send_text(self, text: str) -> SendResult:

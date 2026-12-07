@@ -128,8 +128,8 @@ def test_deal_message_format():
                                         LOC, "new deal")
     assert d.status == "confirmed"
     assert "Singara &lt;Flour&gt;" in text  # HTML escaped
-    assert "MRP ₹180 → <b>₹40</b>" in text and "77.8%" in text
-    assert "05:30 PM IST" in text and "unverified" in text and "Blinkit ₹55" in text
+    assert "<b>₹40</b>  (MRP ₹180)" in text and "78% off" in text
+    assert "₹15 cheaper than Blinkit" in text and "8 min" in text
     assert buttons == [("🔍 Compare on QuickCompare", "https://quickcompare.in/p/x")]  # no fake View-deal URL
     assert photo == "https://img/x.jpg"
 
@@ -189,17 +189,70 @@ def test_token_redacted():
     assert "SECRET" not in c.redact("https://api.telegram.org/bot123:SECRET/sendMessage")
 
 
-def test_deal_message_new_item_and_variable_weight():
-    now = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
-    c = {"platform": "flipkart_minutes", "name": "Malai Paneer", "brand": "Amul", "mrp": 100.0, "price": 40.0,
-         "in_stock": True, "pack_raw": "190-210g", "card_pack_raw": "190-210g", "url": "https://quickcompare.in/p/y",
-         "observed_at": now.isoformat(), "offer_text": "", "verified_product_page": True, "name_verified": True}
-    h = history.compute([], 40.0, now, 3, 12)
-    d = detector.evaluate(c, h, [], load_static_config(), {"flipkart_minutes"}, now, True)
-    text, _, _ = deal_message(c, d, h, [], LOC, "new deal")
-    assert d.status == "confirmed"
-    assert "190-210g (variable weight) · ~₹20/100g" in text
-    assert "insufficient history" in text and "price trend not yet known" in text
+NOW_T = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+
+
+def _milk(name="Taaza Toned Milk", brand="Amul", mrp=32.0, price=16.0, pack="500 ml", prior=(), peers=(), **kw):
+    c = {"platform": "zepto", "name": name, "brand": brand, "mrp": mrp, "price": price, "in_stock": True,
+         "pack_raw": pack, "card_pack_raw": pack, "url": "https://quickcompare.in/p/y", "delivery_info": "8 mins",
+         "observed_at": NOW_T.isoformat(), "offer_text": "", "verified_product_page": True, "name_verified": True,
+         "image_url": "https://cdn.example/img.jpg", **kw}
+    from datetime import timedelta
+    rows = [{"price": p, "observed_at": (NOW_T - timedelta(hours=6.0 * (len(prior) - i))).isoformat()}
+            for i, p in enumerate(prior)]
+    h = history.compute(rows, price, NOW_T, 3, 12)
+    peers = list(peers)
+    d = detector.evaluate(c, h, peers, load_static_config(), {"zepto", "blinkit"}, NOW_T, True)
+    return c, d, h, peers
+
+
+def test_alert_is_short():
+    c, d, h, peers = _milk(peers=[{"platform": "blinkit", "mrp": 32.0, "price": 28.0, "in_stock": True}])
+    assert d.status == "confirmed", d.reasons
+    text, buttons, photo = deal_message(c, d, h, peers, LOC, "new deal")
+    lines = text.splitlines()
+    assert len(lines) <= 5
+    assert "GOOD DEAL" in lines[0] and "50% off" in lines[0] and "score" in lines[0]
+    assert "<b>Amul Taaza Toned Milk</b> · 500 ml" in lines[1]
+    assert "₹16" in lines[2] and "MRP ₹32" in lines[2]
+    assert "Zepto" in lines[3] and "8 mins" in lines[3] and "Sample Tower" in lines[3]
+    assert "₹12 cheaper than Blinkit" in text
+    for gone in ("Fees", "Offer conditions", "Verified", "unverified"):
+        assert gone not in text
+    assert photo == "https://cdn.example/img.jpg" and buttons
+
+
+def test_alert_long_name_fits_photo():
+    c, d, h, peers = _milk(name="Wireless Mouse " + "x" * 400, brand="Leopard", mrp=999.0, price=99.0, pack="1 pc")
+    text, _, photo = deal_message(c, d, h, peers, LOC, "new deal")
+    assert len(text) <= 1024 and photo
+
+
+def test_alert_history_lines():
+    c, d, h, p = _milk()
+    assert "no price history yet" in deal_message(c, d, h, p, LOC, "new deal")[0]
+    c, d, h, p = _milk(prior=[30, 31, 30, 32])
+    t = deal_message(c, d, h, p, LOC, "new deal")[0]
+    assert "usual ₹30" in t and "Lowest we've seen" in t
+    c, d, h, p = _milk(price=16.0, prior=[16, 17, 16, 16])
+    assert "About its usual price" in deal_message(c, d, h, p, LOC, "new deal")[0]
+
+
+def test_alert_variable_weight_and_realert_heading():
+    c, d, h, p = _milk(name="Malai Paneer", mrp=100.0, price=40.0, pack="190-210g")
+    text = deal_message(c, d, h, p, LOC, "back in stock")[0]
+    assert "190-210g (variable weight)" in text
+    assert text.splitlines()[0].startswith("<b>🔁 BACK IN STOCK · 🔥🔥")
+
+
+def test_send_rich_reports_photo_or_text(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    c, t = _client([httpx.Response(200, json={"ok": True, "result": {"message_id": 3}})])
+    assert c.send_rich("x", [], "https://img").kind == "photo"
+    c, t = _client([httpx.Response(400, json={"ok": False, "description": "wrong file"}),
+                    httpx.Response(200, json={"ok": True, "result": {"message_id": 4}})])
+    r = c.send_rich("x", [], "https://img")
+    assert r.status == "sent" and r.kind == "text"
 
 
 @pytest.mark.parametrize("brand,name,exp", [

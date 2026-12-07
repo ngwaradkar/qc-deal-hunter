@@ -20,6 +20,7 @@ class SendResult:
     status: str                  # sent | uncertain | failed
     message_id: int | None = None
     error: str | None = None
+    kind: str = "text"           # text | photo: how a rich alert was delivered
 
 
 class TelegramClient:
@@ -99,6 +100,7 @@ class TelegramClient:
         if photo_url and len(text) <= 1024:
             res = self.send_photo(photo_url, text, buttons)
             if res.status != "failed":
+                res.kind = "photo"
                 return res
             log.info("photo rejected (%s); sending text only", res.error)
         return self.send_message(text, buttons)

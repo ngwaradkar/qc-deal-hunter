@@ -34,6 +34,7 @@ class ScanOutcome:
     confirmed: list = field(default_factory=list)
     promising: list = field(default_factory=list)
     alerts_sent: int = 0
+    alerts_with_photo: int = 0
 
 
 class LocationScanner:
@@ -54,6 +55,7 @@ class LocationScanner:
         self.n_obs = 0
         self.product_pages = 0
         self.alerts_sent = 0
+        self.alerts_with_photo = 0
         self.verified_paths: set[str] = set()
         self.product_obs: list[dict] = []     # product-page observations (candidates + peers)
         self.keys_seen: set[str] = set()
@@ -418,7 +420,7 @@ class LocationScanner:
         if status in ("ok", "partial") and location_ok and not detected:
             self.detect_and_alert(out, None)  # no live browser: deals are stored, alerts are not sent
         out.status, out.error = status, error
-        out.alerts_sent = self.alerts_sent
+        out.alerts_sent, out.alerts_with_photo = self.alerts_sent, self.alerts_with_photo
         self.db.finish_scan(self.scan_id, status=status, location_verified=int(bool(location_ok)),
                             verified_address=None if self.redact else address,
                             error=(error or None) and (("location changed during scan (details sent to Telegram)"
@@ -500,6 +502,7 @@ class LocationScanner:
                              sent_at=iso() if result.status == "sent" else None, error=result.error)
         if result.status in ("sent", "uncertain"):
             self.alerts_sent += 1
+            self.alerts_with_photo += result.kind == "photo"
             self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
                                        state="active", unseen_count=0)
         return result.status
@@ -590,7 +593,7 @@ class LocationScanner:
             except LocationDrift:
                 log.warning("location changed during final re-check; no further alerts sent")
                 break
-        out.alerts_sent = self.alerts_sent
+        out.alerts_sent, out.alerts_with_photo = self.alerts_sent, self.alerts_with_photo
 
 
 class LocationDrift(RuntimeError):

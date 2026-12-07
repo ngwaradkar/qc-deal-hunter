@@ -172,7 +172,7 @@ def cmd_run_once(args):
     finally:
         app.db.vacuum()
     for i, o in enumerate(outcomes, 1):
-        print(f"location {i}: {o.status}, {len(o.confirmed)} qualifying deals, {o.alerts_sent} alerts sent")
+        print(f"location {i}: {o.status}, {len(o.confirmed)} qualifying deals, {o.alerts_sent} alerts sent ({o.alerts_with_photo} with photo)")
     if not outcomes:
         print("no scan this run (paused, or no enabled locations)")
     return 0 if all(o.status in ("ok", "partial") for o in outcomes) else 1
