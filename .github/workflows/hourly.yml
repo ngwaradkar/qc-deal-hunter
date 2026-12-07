@@ -15,6 +15,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: write                # lets a run queue the next run (see the last step)
 concurrency:
   group: deal-scan
   cancel-in-progress: false     # never cut a running scan short; the next one waits
@@ -58,3 +59,16 @@ jobs:
         with:
           path: data/deal_hunter.sqlite3
           key: qcdh-db-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Queue the next scan at the next :23/:53 UTC slot
+        # GitHub's scheduler can skip runs (it never started this repository's
+        # schedule), so each run starts the next one itself; the cron above is a
+        # backup. Stop scanning with: gh workflow disable hourly.yml
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wait=$(python -c "from datetime import datetime, timezone; from scheduler.runner import next_ci_run; n = datetime.now(timezone.utc); print(max(0, int((next_ci_run(n) - n).total_seconds())))")
+          echo "next scan in ${wait}s"
+          sleep "$wait"
+          for i in 1 2 3; do gh workflow run hourly.yml --ref "${{ github.ref_name }}" && exit 0; sleep 30; done
+          exit 1

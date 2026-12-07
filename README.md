@@ -46,7 +46,7 @@ A small Windows app that checks **quickcompare.in** every hour (every 30 minutes
 2. Start the first run by hand (Actions → *Hourly deal scan* → Run workflow) with **baseline** ticked if you already received alerts from the PC version: current deals are then recorded as already alerted.
 3. Stop the PC version (`scripts\stop.bat`) so you don't get duplicate alerts.
 
-Differences from the PC version: commands such as `/status` are answered at the start and end of each run (so up to about 30 minutes later); `/scan` and `/interval` can't change the 30-minute schedule; the price history kept between runs is trimmed to 3 days of category listings (product pages 35 days). Public-repository logs only show counts, never your locations; details and failures go to Telegram.
+Differences from the PC version: commands such as `/status` are answered at the start and end of each run (so up to about 30 minutes later). Each run starts the next one at the following :23 or :53 IST slot, because GitHub's own scheduler can skip runs; to stop scanning, disable the workflow (Actions → *Hourly deal scan* → ⋯ → Disable workflow). `/scan` and `/interval` can't change the 30-minute schedule; the price history kept between runs is trimmed to 3 days of category listings (product pages 35 days). Public-repository logs only show counts, never your locations; details and failures go to Telegram.
 
 ## 4. Telegram commands (only your chat id is obeyed)
 
