@@ -63,3 +63,10 @@ Run 47750566495 (`ubuntu-latest`, US/Microsoft network, Chromium under Xvfb): Lo
 - Electronics/appliance search terms (added after scan #5; first used by scan #6).
 - Auto-start at an actual Windows sign-in (task registered, logon trigger not yet observed). `setup.bat` was not run end-to-end (its steps were run individually).
 - Streamlit dashboard: not built (spec: only after Telegram works).
+
+## Deal tiers and short photo alerts (2026-12-07)
+
+* Unit tests: 201 passed (`.venv\Scripts\python.exe -m pytest -q`), including product-type classification for ~60 realistic names, tier/score values, caption ≤ 1024 characters for a 400-character name, fresh produce held without history, `/threshold` moving only *electronics & other*, and image extraction from saved QuickCompare DOM.
+* Live image check (local Edge, verified location): search *milk* 92/92 rows and *atta* 73/73 rows with a product image (before: 0 of 15,050 category rows); two product pages resolved their gallery image.
+* GitHub run 47763024903 (Everest location, after the baseline run): **success in 30.6 min** (baseline run with the previous version: 27.1 min). 15 qualifying deals, **10 alerts sent, all 10 with photo**. The first run after deploy alerts staples/packaged deals that newly qualify at their lower levels.
+* Not measured: CPU/memory; how often the 60 product-page cap is reached (listings are now verified best-margin-first).
