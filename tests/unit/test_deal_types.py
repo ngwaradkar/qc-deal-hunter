@@ -1,0 +1,71 @@
+"""Product-type classification, tiers and the deal score."""
+import copy
+
+import pytest
+
+from config import load_static_config
+from intelligence.deal_types import classify, deal_score, load_types, min_good, tier
+
+
+@pytest.fixture
+def cfg():
+    return copy.deepcopy(load_static_config())
+
+
+def kind(cfg, name, context=None):
+    return classify(name, context, load_types(cfg), cfg).id
+
+
+def by_id(cfg, i):
+    return next(t for t in load_types(cfg) if t.id == i)
+
+
+@pytest.mark.parametrize("name", ["Amul Taaza Toned Milk", "Fortune Sunflower Refined Oil",
+                                  "Aashirvaad Whole Wheat Atta", "Tata Salt", "Farm Fresh Eggs", "Toor Dal"])
+def test_classify_staples(cfg, name):
+    assert kind(cfg, name) == "staple"
+
+
+@pytest.mark.parametrize("name", ["Parachute Coconut Hair Oil", "Ceramic Tea Cup Set", "Pigeon Rice Cooker",
+                                  "Cadbury Dairy Milk Chocolate", "Johnson's Baby Oil", "Electric Kettle with Tea Strainer"])
+def test_classify_exclusions(cfg, name):
+    assert kind(cfg, name) != "staple"
+
+
+def test_classify_fresh_packaged_other(cfg):
+    assert kind(cfg, "Onion") == "fresh"
+    assert kind(cfg, "Coriander Leaves") == "fresh"
+    assert kind(cfg, "Lay's Classic Salted Potato Chips") == "packaged"
+    assert kind(cfg, "Cadbury Dairy Milk Chocolate") == "packaged"
+    assert kind(cfg, "Leopard Wireless Mouse") == "other"
+
+
+def test_classify_uses_context_when_name_silent(cfg):
+    assert kind(cfg, "Amaranth Red", "Leafy Vegetables") == "fresh"
+    assert kind(cfg, "XYZ Gadget", "Price drops") == "other"
+    assert kind(cfg, None, None) == "other"
+
+
+def test_other_good_follows_threshold(cfg):
+    cfg["threshold_percent"] = 80
+    types = load_types(cfg)
+    assert types[-1].id == "other" and types[-1].good == 80
+    assert by_id(cfg, "staple").good == 50
+    assert min_good(types) == 50
+
+
+def test_tier_boundaries(cfg):
+    s = by_id(cfg, "staple")
+    assert tier(49.9, s) is None
+    assert tier(50, s) == "good"
+    assert tier(60, s) == "hot"
+    assert tier(70, s) == "steal"
+    assert tier(None, s) is None
+
+
+def test_score(cfg):
+    s, o = by_id(cfg, "staple"), by_id(cfg, "other")
+    assert deal_score(50, s, None, None) == 40.0
+    assert deal_score(52, s, 46.7, 42.9) == round(40 + 35 * 2 / 50 + 15 * 46.7 / 50 + 10 * 42.9 / 50, 1) == 64.0
+    assert deal_score(100, o, 80, 80) == 100.0
+    assert deal_score(80, o, -20, -5) == round(40 + 35 * 5 / 25, 1)
