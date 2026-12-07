@@ -73,14 +73,15 @@ class SingleInstance:
         return True
 
 
-# Minute of each hour at which .github/workflows/hourly.yml is scheduled (cron, UTC).
-CI_CRON_MINUTE_UTC = 23
+# Minutes of each hour at which .github/workflows/hourly.yml is scheduled (cron, UTC).
+CI_CRON_MINUTES_UTC = (23, 53)
 
 
 def next_ci_run(now_utc: datetime) -> datetime:
     """Next scheduled GitHub run after `now_utc` (GitHub may start it later)."""
-    nxt = now_utc.replace(minute=CI_CRON_MINUTE_UTC, second=0, microsecond=0)
-    return nxt if nxt > now_utc else nxt + timedelta(hours=1)
+    base = now_utc.replace(second=0, microsecond=0)
+    times = [base.replace(minute=m) + timedelta(hours=h) for h in (0, 1) for m in CI_CRON_MINUTES_UTC]
+    return min(t for t in times if t > now_utc)
 
 
 class App:
@@ -149,7 +150,7 @@ class App:
 
     def request_scan(self, trigger: str) -> str:
         if self.mode == "ci":
-            return f"On GitHub a scan runs every hour by itself. {self.next_scan_text()}."
+            return f"On GitHub a scan runs every 30 minutes by itself. {self.next_scan_text()}."
         if self.scan_lock.locked():
             p = self.progress
             return f"A scan is already running ({p.get('location')}: {p.get('step')})."

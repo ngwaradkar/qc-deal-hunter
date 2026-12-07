@@ -1,6 +1,6 @@
 # QuickCompare Autonomous Telegram Deal Hunter
 
-A small Windows app that checks **quickcompare.in** every hour for your delivery location, keeps its own price history, and sends you a short Telegram alert with the product photo when something is a **good deal for its kind of product** (milk or oil from 50% off MRP, electronics from 75%). It runs on its own via Windows Task Scheduler; Claude Code does not need to be open.
+A small Windows app that checks **quickcompare.in** every hour (every 30 minutes on GitHub) for your delivery location, keeps its own price history, and sends you a short Telegram alert with the product photo when something is a **good deal for its kind of product** (milk or oil from 50% off MRP, electronics from 75%). It runs on its own via Windows Task Scheduler; Claude Code does not need to be open.
 
 * Only data source: quickcompare.in (rendered pages a person would see). Blinkit, Zepto, Instamart, BigBasket and Flipkart Minutes are **never** contacted directly; their links are only recorded from QuickCompare's buttons.
 * Free: no paid APIs, no AI models, no scraping services.
@@ -40,13 +40,13 @@ A small Windows app that checks **quickcompare.in** every hour for your delivery
 
 ## 3b. Run it on GitHub instead (works while your PC is off)
 
-`.github/workflows/hourly.yml` runs one scan round every hour at :23 UTC (:53 IST; GitHub may start it late) on GitHub Actions (Linux, Playwright's Chromium in a visible window under a virtual display; tested to work without any VPN/proxy).
+`.github/workflows/hourly.yml` runs one scan round every 30 minutes, at :23 and :53 IST (GitHub may start it late; a run still going makes the next one wait), on GitHub Actions (Linux, Playwright's Chromium in a visible window under a virtual display; tested to work without any VPN/proxy).
 
 1. Repository secrets (Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `QCDH_LOCATIONS` = the contents of your `locations.json`.
 2. Start the first run by hand (Actions → *Hourly deal scan* → Run workflow) with **baseline** ticked if you already received alerts from the PC version: current deals are then recorded as already alerted.
 3. Stop the PC version (`scripts\stop.bat`) so you don't get duplicate alerts.
 
-Differences from the PC version: commands such as `/status` are answered at the start and end of each run (so up to about an hour later); `/scan` and `/interval` can't change the hourly schedule; the price history kept between runs is trimmed to 3 days of category listings (product pages 35 days). Public-repository logs only show counts, never your locations; details and failures go to Telegram.
+Differences from the PC version: commands such as `/status` are answered at the start and end of each run (so up to about 30 minutes later); `/scan` and `/interval` can't change the 30-minute schedule; the price history kept between runs is trimmed to 3 days of category listings (product pages 35 days). Public-repository logs only show counts, never your locations; details and failures go to Telegram.
 
 ## 4. Telegram commands (only your chat id is obeyed)
 

@@ -6,7 +6,7 @@
 name: Hourly deal scan
 on:
   schedule:
-    - cron: "23 * * * *"       # every hour at :23 UTC = :53 IST (GitHub may start it late)
+    - cron: "23,53 * * * *"    # every 30 min: :23/:53 UTC = :53/:23 IST (GitHub may start it late)
   workflow_dispatch:
     inputs:
       baseline:

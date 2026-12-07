@@ -109,8 +109,11 @@ def test_next_ci_run_follows_the_workflow_cron():
     import re
     from datetime import datetime, timezone
     from pathlib import Path
-    from scheduler.runner import CI_CRON_MINUTE_UTC, next_ci_run
+    from scheduler.runner import CI_CRON_MINUTES_UTC, next_ci_run
     wf = Path(__file__).parents[2].joinpath(".github/workflows/hourly.yml").read_text(encoding="utf-8")
-    assert re.search(r'cron: "(\d+) \* \* \* \*"', wf).group(1) == str(CI_CRON_MINUTE_UTC)
-    assert next_ci_run(datetime(2026, 12, 7, 8, 15, tzinfo=timezone.utc)) == datetime(2026, 12, 7, 8, 23, tzinfo=timezone.utc)
-    assert next_ci_run(datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc)) == datetime(2026, 12, 7, 9, 23, tzinfo=timezone.utc)
+    minutes = re.search(r'cron: "([\d,]+) \* \* \* \*"', wf).group(1)
+    assert tuple(int(m) for m in minutes.split(",")) == CI_CRON_MINUTES_UTC == (23, 53)
+    t = lambda h, m: datetime(2026, 12, 7, h, m, tzinfo=timezone.utc)
+    assert next_ci_run(t(8, 15)) == t(8, 23)
+    assert next_ci_run(t(8, 30)) == t(8, 53)
+    assert next_ci_run(t(8, 53)) == t(9, 23)
