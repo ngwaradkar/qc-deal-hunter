@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
+from .deal_types import classify, deal_score, load_types, tier
 from .history import HistoryStats
 from .units import best_before, mrp_discount, packs_equal, parse_pack
 
@@ -30,11 +31,12 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     """`c` is the candidate observation (product-page verified fields merged in):
     platform, name, brand, mrp, price, in_stock, pack_raw, card_pack_raw, url,
     observed_at, offer_text, verified_product_page, name_verified."""
-    threshold = float(cfg["threshold_percent"])
     ver = cfg["verification"]
     reasons: list[str] = []
     disc = mrp_discount(c.get("mrp"), c.get("price"))
     d = Decision(status="rejected", discount_pct=disc)
+    t = classify(" ".join(x for x in (c.get("brand"), c.get("name")) if x), c.get("category"), load_types(cfg))
+    d.metrics["deal_type"] = t.id
 
     if c.get("mrp") is None or c.get("price") is None or (c.get("mrp") or 0) <= 0 or (c.get("price") or 0) <= 0:
         d.reasons = ["invalid or missing MRP/price"]
@@ -42,9 +44,9 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     if c["price"] > c["mrp"]:
         d.reasons = ["price above MRP"]
         return d
-    if disc is None or disc < threshold:
+    if disc is None or disc < t.good:
         d.status = "below_threshold"
-        d.reasons = [f"MRP discount {disc}% < {threshold:g}%"]
+        d.reasons = [f"MRP discount {disc}% < {t.good:g}% ({t.label})"]
         return d
 
     if not location_verified:
@@ -106,7 +108,10 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     require_history = bool(cfg.get("alerts", {}).get("require_history", False))
     if not hist.sufficient:
         d.metrics["history_status"] = "insufficient"
-        if require_history:
+        if t.min_below_usual is not None:
+            d.status = "promising"
+            d.reasons = [f"{t.label}: needs price history to judge ({hist.note})"]
+        elif require_history:
             d.status = "promising"
             d.reasons = [hist.note]
         else:
@@ -116,7 +121,10 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         drop_pct = -(hist.change_vs_usual_pct or 0.0)
         d.metrics["drop_vs_usual_pct"] = round(drop_pct, 2)
         d.metrics["drop_vs_usual_abs"] = round(hist.usual - c["price"], 2) if hist.usual else None
-        if drop_pct >= need:
+        if t.min_below_usual is not None and drop_pct < t.min_below_usual:
+            d.status = "rejected"
+            d.reasons = [f"{t.label}: only {drop_pct:.1f}% below usual ₹{hist.usual:g} (need ≥{t.min_below_usual:g}%)"]
+        elif drop_pct >= need:
             d.metrics["history_status"] = "genuine_drop"
             d.status = "confirmed"
             d.reasons = [f"{drop_pct:.1f}% below usual ₹{hist.usual:g} (30-day median of {hist.count} obs)"]
@@ -127,24 +135,7 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
             d.metrics["history_status"] = "usual_price"
             d.status = "confirmed"
             d.reasons = [f"verified {disc:.1f}% below MRP; about its usual price ₹{hist.usual:g} in our history"]
-    d.score = score(c, d, hist, now)
+    d.metrics["tier"] = tier(disc, t)
+    d.score = d.metrics["score"] = deal_score(disc, t, d.metrics.get("drop_vs_usual_pct"),
+                                              d.metrics.get("cross_platform_advantage_pct"))
     return d
-
-
-def score(c: dict, d: Decision, hist: HistoryStats, now: datetime) -> float:
-    """Ranking: actual drop, MRP %, history depth, savings, availability,
-    freshness and cross-platform advantage. 0..100."""
-    drop = max(0.0, d.metrics.get("drop_vs_usual_pct") or 0.0)
-    disc = d.discount_pct or 0.0
-    savings = (c["mrp"] - c["price"])
-    depth = min(hist.count, 20) / 20
-    try:
-        age_min = (now - datetime.fromisoformat(c["observed_at"])).total_seconds() / 60
-    except (KeyError, ValueError):
-        age_min = 999
-    fresh = max(0.0, 1 - age_min / 120)
-    adv = max(0.0, min(d.metrics.get("cross_platform_advantage_pct") or 0.0, 100.0))
-    avail = 1.0 if c.get("in_stock") else 0.0
-    s = (0.30 * min(drop, 100) + 0.20 * disc + 10 * depth + 0.15 * min(savings / 10, 100)
-         + 5 * avail + 10 * fresh + 0.10 * adv)
-    return round(s, 2)

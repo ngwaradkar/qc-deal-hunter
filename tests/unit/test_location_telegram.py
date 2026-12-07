@@ -191,14 +191,14 @@ def test_token_redacted():
 
 def test_deal_message_new_item_and_variable_weight():
     now = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
-    c = {"platform": "flipkart_minutes", "name": "Potato", "brand": "Baby", "mrp": 71.0, "price": 9.0,
-         "in_stock": True, "pack_raw": "280-320g", "card_pack_raw": "280-320g", "url": "https://quickcompare.in/p/y",
+    c = {"platform": "flipkart_minutes", "name": "Malai Paneer", "brand": "Amul", "mrp": 100.0, "price": 40.0,
+         "in_stock": True, "pack_raw": "190-210g", "card_pack_raw": "190-210g", "url": "https://quickcompare.in/p/y",
          "observed_at": now.isoformat(), "offer_text": "", "verified_product_page": True, "name_verified": True}
-    h = history.compute([], 9.0, now, 3, 12)
+    h = history.compute([], 40.0, now, 3, 12)
     d = detector.evaluate(c, h, [], load_static_config(), {"flipkart_minutes"}, now, True)
     text, _, _ = deal_message(c, d, h, [], LOC, "new deal")
     assert d.status == "confirmed"
-    assert "280-320g (variable weight) · ~₹3/100g" in text
+    assert "190-210g (variable weight) · ~₹20/100g" in text
     assert "insufficient history" in text and "price trend not yet known" in text
 
 

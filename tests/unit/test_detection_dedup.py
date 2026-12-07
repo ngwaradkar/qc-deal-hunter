@@ -55,7 +55,7 @@ def test_confirmed_deal(cfg):
 
 def test_discount_computed_not_taken_from_site(cfg):
     # Site badge says 90% but MRP/price give 50% -> below threshold.
-    d = detector.evaluate(obs(mrp=80.0, price=40.0, offer_text="90% OFF"), hist_with([100] * 4), [], cfg, ENABLED, NOW, True)
+    d = detector.evaluate(mouse(mrp=80.0, price=40.0), hist_with([100] * 4), [], cfg, ENABLED, NOW, True)
     assert d.status == "below_threshold" and d.discount_pct == 50.0
 
 
@@ -139,9 +139,11 @@ def test_cross_platform_advantage(cfg):
 
 
 def test_threshold_configurable(cfg):
+    # /threshold moves the "other" type only; staples keep their own level.
     cfg["threshold_percent"] = 80
-    d = detector.evaluate(obs(), hist_with([100] * 4), [], cfg, ENABLED, NOW, True)
+    d = detector.evaluate(mouse(mrp=100.0, price=22.0), hist_with([100] * 4), [], cfg, ENABLED, NOW, True)
     assert d.status == "below_threshold"
+    assert detector.evaluate(obs(), hist_with([100] * 4), [], cfg, ENABLED, NOW, True).status == "confirmed"
 
 
 # ------------------------------------------------------------------ dedup
@@ -174,3 +176,51 @@ def test_back_in_stock_and_deal_back(cfg):
     assert dedup.should_alert(st, 40, NOW, cfg) == (True, "deal is back")
     st["last_alert_at"] = (NOW - timedelta(hours=1)).isoformat()
     assert dedup.should_alert(st, 40, NOW, cfg)[0] is False
+
+
+# ---------------------------------------------------------------- deal types
+def mouse(**kw):
+    return obs(name="Wireless Mouse", brand=None, pack_raw="1 pc", card_pack_raw="1 pc",
+               offer_text="Wireless Mouse | 8 min", **kw)
+
+
+def onion(**kw):
+    return obs(name="Onion", brand=None, mrp=71.0, price=9.0, pack_raw="1 kg", card_pack_raw="1 kg",
+               offer_text="Onion | 8 min", **kw)
+
+
+def test_staple_confirmed_at_50(cfg):
+    c = obs(name="Toned Milk", brand="Amul", mrp=32.0, price=16.0, pack_raw="500 ml", card_pack_raw="500 ml",
+            offer_text="Amul | Toned Milk | 8 min")
+    d = detector.evaluate(c, history.compute([], 16.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
+    assert d.status == "confirmed", d.reasons
+    assert d.metrics["deal_type"] == "staple" and d.metrics["tier"] == "good"
+
+
+def test_other_needs_75(cfg):
+    d = detector.evaluate(mouse(mrp=100.0, price=30.0), history.compute([], 30.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
+    assert d.status == "below_threshold" and d.metrics["deal_type"] == "other"
+
+
+def test_fresh_without_history_is_promising(cfg):
+    d = detector.evaluate(onion(), history.compute([], 9.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
+    assert d.status == "promising" and d.metrics["deal_type"] == "fresh"
+
+
+def onion_hist(prices):
+    prior = [{"price": p, "observed_at": (NOW - timedelta(hours=6.0 * (len(prices) - i))).isoformat()}
+             for i, p in enumerate(prices)]
+    return history.compute(prior, 9.0, NOW, 3, 12)
+
+
+def test_fresh_needs_30pct_below_usual(cfg):
+    assert detector.evaluate(onion(), onion_hist([10, 10, 11, 10]), [], cfg, ENABLED, NOW, True).status == "rejected"
+    d = detector.evaluate(onion(), onion_hist([20, 20, 22, 20]), [], cfg, ENABLED, NOW, True)
+    assert d.status == "confirmed", d.reasons
+    assert d.metrics["tier"] == "steal"
+
+
+def test_score_matches_deal_score(cfg):
+    d = detector.evaluate(obs(), hist_with([100, 110, 105, 100]), [], cfg, ENABLED, NOW, True)
+    assert d.status == "confirmed"
+    assert d.score == d.metrics["score"] and 40 <= d.score <= 100
