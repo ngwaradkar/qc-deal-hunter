@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from config import EVIDENCE_DIR, enabled_platforms, running_in_ci
 from database.db import Database, iso
 from intelligence import dedup, detector, history
+from intelligence.deal_types import classify, load_types, min_good
 from intelligence.matching import full_name, match, name_similarity, product_key
 from intelligence.units import mrp_discount, packs_equal, parse_pack
 from scanner import discovery, extract, location
@@ -49,7 +50,9 @@ class LocationScanner:
         self.notifier = notifier
         self.progress = progress or (lambda msg: None)
         self.enabled = enabled_platforms(cfg)
-        self.threshold = float(cfg["threshold_percent"])
+        self.types = load_types(cfg)
+        # Listings are read down to the lowest type level minus a margin (lists are sorted by discount).
+        self.cutoff = min_good(self.types) - float(cfg["scanner"].get("early_stop_margin_percent", 10))
         self.scfg = cfg["scanner"]
         self.scan_id = 0
         self.n_obs = 0
@@ -135,7 +138,8 @@ class LocationScanner:
             if e["platform"] in self.enabled:
                 e["observation_id"] = self.record({k: e[k] for k in e if k in OBS_FIELDS})
             disc = mrp_discount(e.get("mrp"), e.get("price"))
-            if e["platform"] in self.enabled and e.get("in_stock") and disc is not None and disc >= self.threshold:
+            if (e["platform"] in self.enabled and e.get("in_stock") and disc is not None
+                    and disc >= self._good_level(canon, canon_brand, category)):
                 url = s.capture_outbound(lambda i=e["open_idx"]: s.page.locator(f'[data-qcdh-open="{i}"]').click())
                 e["outbound_url"] = url
                 if url:
@@ -211,8 +215,8 @@ class LocationScanner:
         groups: set[tuple] = set()
         stale_rounds = low_rounds = 0
         # Lists are sorted by discount (high to low); once two scroll rounds bring
-        # only listings far below the threshold, the rest of the list is skipped.
-        cutoff = self.threshold - float(self.scfg.get("early_stop_margin_percent", 15))
+        # only listings far below every type's level, the rest of the list is skipped.
+        cutoff = self.cutoff
         while stale_rounds < 2 and low_rounds < 2 and len(groups) < self.scfg["max_groups_per_category"]:
             before = len(seen)
             best_new = None
@@ -253,7 +257,7 @@ class LocationScanner:
                          "unit_price_text": r.get("unit_price_text"), "image_url": r.get("image_url"),
                          "source": "category", "offer_text": r.get("row_text")})
             d = mrp_discount(r.get("mrp"), r.get("price"))
-            if r.get("in_stock") and d is not None and d >= self.threshold:
+            if r.get("in_stock") and d is not None and d >= self._good_level(r["name"], r.get("brand"), cat["name"]):
                 cands.append(r)
         return cands
 
@@ -320,13 +324,17 @@ class LocationScanner:
             except Exception as e:  # noqa: BLE001
                 log.warning("verification of %r failed: %s", r["name"], e)
 
+    def _good_level(self, name: str | None, brand: str | None, category: str | None) -> float:
+        """MRP-discount level at which this listing becomes a candidate (its product type's Good level)."""
+        return classify(" ".join(x for x in (brand, name) if x), category, self.types).good
+
     def _cold_skip(self, cat: dict) -> str | None:
-        """A category whose last two reads showed nothing near the threshold is
+        """A category whose last two reads showed nothing near the lowest type level is
         re-read only every `cold_category_rescan_hours` (coverage is recorded as skipped)."""
         hours = float(self.scfg.get("cold_category_rescan_hours", 0) or 0)
         if hours <= 0:
             return None
-        cutoff = self.threshold - float(self.scfg.get("early_stop_margin_percent", 15))
+        cutoff = self.cutoff
         recent = self.db.category_recent(self.loc["id"], cat["path"])
         # Only measured reads count: NULL (failed, or recorded before this field existed) is unknown, not cold.
         if len(recent) < 2 or any(r["best_discount"] is None or r["best_discount"] >= cutoff for r in recent):

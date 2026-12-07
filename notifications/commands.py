@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from config import IST, PLATFORM_DISPLAY, canonical_platform, enabled_platforms
+from intelligence.deal_types import load_types
 from notifications.formatting import deal_line, esc, ist, plat, rs
 
 log = logging.getLogger("notifications.commands")
@@ -13,7 +14,7 @@ log = logging.getLogger("notifications.commands")
 COMMANDS = [
     ("start", "Intro and help"), ("deals", "Current confirmed deals"), ("top3", "Top 3 confirmed deals"),
     ("scan", "Run a scan now"), ("status", "Scanner health and last scans"), ("history", "Price history: /history amul ghee"),
-    ("location", "Locations: /location, /location enable|disable <id>"), ("threshold", "Show/set discount %: /threshold 75"),
+    ("location", "Locations: /location, /location enable|disable <id>"), ("threshold", "Deal levels by product type; /threshold 75 sets electronics & other"),
     ("interval", "Show/set scan interval minutes: /interval 60"), ("platforms", "Show/toggle: /platforms disable zepto"),
     ("pause", "Pause scheduled scans"), ("resume", "Resume scheduled scans"), ("help", "List commands"),
 ]
@@ -60,9 +61,14 @@ class CommandHandler:
 
     # ------------------------------------------------------------------
     def cmd_start(self, args):
-        return ("👋 <b>QuickCompare Deal Hunter</b>\nI watch QuickCompare for verified grocery price drops "
-                f"(≥{self.app.cfg()['threshold_percent']:g}% off MRP and genuinely below the usual price) "
-                "and alert you here.\n\n" + self.cmd_help(args))
+        return ("👋 <b>QuickCompare Deal Hunter</b>\nI watch QuickCompare for verified deals and alert you here. "
+                "A deal's level depends on the product type:\n" + self._levels() + "\n\n"
+                "Delivery fees and the final payable amount are not shown by QuickCompare.\n\n" + self.cmd_help(args))
+
+    def _levels(self) -> str:
+        return "\n".join(f"• {esc(t.label)}: {t.good:g}% off MRP (hot {t.hot:g}%, steal {t.steal:g}%)"
+                         + (f", and ≥{t.min_below_usual:g}% below its usual price" if t.min_below_usual else "")
+                         for t in load_types(self.app.cfg()))
 
     def cmd_help(self, args):
         return "\n".join(f"/{c} — {esc(d)}" for c, d in COMMANDS)
@@ -113,7 +119,8 @@ class CommandHandler:
     def cmd_status(self, args):
         cfg = self.app.cfg()
         lines = [f"<b>📊 Status</b> — {'⏸ PAUSED' if cfg['paused'] else '▶️ running'}",
-                 f"Threshold: {cfg['threshold_percent']:g}% · Interval: {cfg['scan_interval_minutes']} min",
+                 f"Deal levels: " + ", ".join(f"{esc(t.label)} {t.good:g}%" for t in load_types(cfg))
+                 + f" · Interval: {cfg['scan_interval_minutes']} min",
                  f"Platforms: {', '.join(plat(p) for p in sorted(enabled_platforms(cfg)))}",
                  f"Next scan: {self.app.next_scan_text()}"]
         prog = self.app.progress
@@ -173,7 +180,8 @@ class CommandHandler:
 
     def cmd_threshold(self, args):
         if not args:
-            return f"Threshold: {self.app.cfg()['threshold_percent']:g}% off MRP. Set with /threshold 75"
+            return ("<b>Deal levels</b> (Good, % off MRP)\n" + self._levels()
+                    + "\nSet electronics &amp; other with /threshold 75")
         try:
             v = float(args[0])
         except ValueError:
@@ -181,7 +189,7 @@ class CommandHandler:
         if not 1 <= v <= 99:
             return "Threshold must be between 1 and 99."
         self.app.db.update_overrides(threshold_percent=v)
-        return f"Threshold set to {v:g}%."
+        return f"Electronics &amp; other level set to {v:g}%. Other product types keep their own levels."
 
     def cmd_interval(self, args):
         if getattr(self.app, "mode", "service") == "ci":

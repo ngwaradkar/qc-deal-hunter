@@ -83,13 +83,13 @@ def test_cold_category_skipped_until_rescan_due(tmp_path):
     cat = {"name": "Tea", "source": "config", "path": "/search-results?q=tea"}
     loc = sc.loc["id"]
     assert sc._cold_skip(cat) is None                 # never read: read it
-    _read(db, loc, cat["path"], 40.0)
+    _read(db, loc, cat["path"], 30.0)
     assert sc._cold_skip(cat) is None                 # one cold read is not enough
     _read(db, loc, cat["path"], 0.0, status="empty")
     assert "cold" in sc._cold_skip(cat)               # two cold reads, last one just now: skip
     _read(db, "other_location", cat["path"], 90.0)
     assert "cold" in sc._cold_skip(cat)               # another location's reads do not count
-    _read(db, loc, cat["path"], 70.0)                 # within 15 points of the 75% threshold: warm
+    _read(db, loc, cat["path"], 45.0)                 # within 10 points of the lowest (staple) level 50%: warm
     assert sc._cold_skip(cat) is None
     with db.conn() as c:                              # cold again, but the last read is 4 h old: due
         _read(db, loc, cat["path"], 10.0)
@@ -138,3 +138,40 @@ def test_unknown_reads_never_make_a_category_cold(tmp_path):
     assert sc._cold_skip(cat) is None
     _read(db, sc.loc["id"], cat["path"], 10.0)
     assert sc._cold_skip(cat) is None                 # newest is measured, previous still unknown
+
+
+def test_cold_skip_uses_lowest_level(tmp_path):
+    db = Database(tmp_path / "t.sqlite3")
+    sc = _scanner(db)
+    cat = {"name": "Milk", "source": "config", "path": "/search-results?q=milk"}
+    _read(db, sc.loc["id"], cat["path"], 45.0)
+    _read(db, sc.loc["id"], cat["path"], 45.0)
+    assert sc._cold_skip(cat) is None                 # a 45% staple listing is near the 50% level
+    _read(db, sc.loc["id"], cat["path"], 30.0)
+    _read(db, sc.loc["id"], cat["path"], 30.0)
+    assert "cold" in sc._cold_skip(cat)
+
+
+def test_listing_candidate_levels(tmp_path):
+    sc = _scanner(Database(tmp_path / "t.sqlite3"))
+    assert sc._good_level("Toned Milk", "Amul", "Dairy") == 50
+    assert sc._good_level("Wireless Mouse", None, "mouse") == 75
+    assert sc._good_level("Amaranth Red", None, "Leafy Vegetables") == 65
+
+
+class _App:
+    def __init__(self, db):
+        self.db = db
+
+    def cfg(self):
+        from config import merged_config
+        return merged_config(self.db.overrides())
+
+
+def test_threshold_command_moves_other_only(tmp_path):
+    from notifications.commands import CommandHandler
+    h = CommandHandler(_App(Database(tmp_path / "t.sqlite3")))
+    assert "80" in h.cmd_threshold(["80"])
+    shown = h.cmd_threshold([])
+    assert "Daily staple: 50%" in shown and "Electronics &amp; other: 80%" in shown
+    assert "Fresh produce: 65%" in shown and "Packaged &amp; household: 65%" in shown
