@@ -1,6 +1,6 @@
 # QuickCompare Autonomous Telegram Deal Hunter
 
-A small Windows app that checks **quickcompare.in** every hour for your delivery location, keeps its own price history, and sends you a Telegram message when a grocery item is **≥ 75% below MRP *and* genuinely cheaper than its usual price**. It runs on its own via Windows Task Scheduler; Claude Code does not need to be open.
+A small Windows app that checks **quickcompare.in** every hour for your delivery location, keeps its own price history, and sends you a short Telegram alert with the product photo when something is a **good deal for its kind of product** (milk or oil from 50% off MRP, electronics from 75%). It runs on its own via Windows Task Scheduler; Claude Code does not need to be open.
 
 * Only data source: quickcompare.in (rendered pages a person would see). Blinkit, Zepto, Instamart, BigBasket and Flipkart Minutes are **never** contacted directly; their links are only recorded from QuickCompare's buttons.
 * Free: no paid APIs, no AI models, no scraping services.
@@ -58,7 +58,7 @@ Differences from the PC version: commands such as `/status` are answered at the 
 | `/status` | Health, last scans, category coverage, per-app availability, next scan |
 | `/history amul ghee` | Our stored price history for matching products |
 | `/location` · `/location enable <id>` | Show / toggle locations |
-| `/threshold 75` | Show / set the MRP-discount threshold |
+| `/threshold` · `/threshold 75` | Show deal levels per product type / set the *electronics & other* level |
 | `/interval 60` | Show / set minutes between scans (20–1440) |
 | `/platforms` · `/platforms disable zepto` | Show / toggle platforms (DMart is always excluded) |
 | `/pause` · `/resume` | Pause / resume scheduled scans |
@@ -68,22 +68,47 @@ A **daily summary** arrives at **21:00 IST**: scans, products, categories, deals
 
 ## 5. How a deal qualifies
 
-Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "% OFF" label is ignored. A listing is alerted as soon as all of these hold:
+Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "% OFF" label is ignored.
+
+**Deal levels depend on the product type**, worked out from words in the product name (else the category or search term). The word lists are in `deal_types` in `config.json`.
+
+| Product type | 🔥 Good | 🔥🔥 Hot | 🔥🔥🔥 Steal |
+|---|---|---|---|
+| Daily staples: milk, curd, paneer, butter, ghee, cooking oil, atta, rice, dal, sugar, salt, tea, coffee, eggs, bread… | 50% | 60% | 70% |
+| Packaged food & household: snacks, biscuits, chocolate, spices, dry fruits, detergent, soap… | 65% | 75% | 85% |
+| Fresh fruit & vegetables | 65% | 75% | 85% |
+| Electronics & everything else | 75% (`/threshold`) | 85% | 90% |
+
+Fresh produce must **also** be at least 30% below the usual price in our own history, because some apps show unrealistic "MRPs" on loose produce. Until there is enough history it waits on the *promising* list instead of alerting.
+
+Each alert has a **score out of 100**. It starts at 40 for a deal that just reaches its Good level, and rises with a deeper discount, a price well below its usual price, and other apps charging more.
+
+A listing is alerted as soon as all of these hold:
 
 * the location was verified before **and** after the scan (place id, pincode, coordinates, address, and the header text all match);
 * the platform is enabled (never DMart), the item is in stock, and MRP and price are valid and non-zero;
 * name and pack size were re-verified on the QuickCompare product page. Variable-weight produce ("280-320g") is accepted and labelled *variable weight*. Unknown pack formats are not;
-* discount ≥ threshold (default 75%);
+* the discount reaches the product type's Good level;
 * the price is fresh (< 90 min old) and has a valid QuickCompare product link;
 * no coupon / cart-value / membership condition is shown, and the item isn't a near-expiry clearance listing (best-before within 2 days);
 * the MRP is not inflated compared with other platforms' MRP for the same product;
 * alerts go out **as soon as** a deal is verified on its product page (that page also re-confirms the location), not at the end of the scan. Anything not sent then is sent at the end, after the product page is opened again; it's held if price, MRP, stock or pack changed. `"send_immediately": false` under `alerts` restores end-of-scan sending.
 
+**The alert** is a product photo with five short lines:
+
+```
+🔥🔥 HOT DEAL · 62% off · score 74
+Amul Taaza Toned Milk · 500 ml
+₹12  (MRP ₹32) · usual ₹30
+Zepto · ⏱ 8 mins · 📍 <your location>
+📉 Lowest we've seen · ₹16 cheaper than Blinkit
+```
+
 Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list.
 
-**Coverage:** QuickCompare's price-drops page, its category pages, its trending searches, and about 40 extra search terms in `scanner.extra_categories` (tea, oats, ghee, rice, ice cream, dry fruits, stationery, LED bulbs, cookware, …). All lists are sorted by discount, and reading stops once the listings fall well below the threshold. You can only get alerts for what QuickCompare itself shows: in-app or cart-only offers that QuickCompare doesn't list can't be detected.
+**Coverage:** QuickCompare's price-drops page, its category pages, its trending searches, and about 60 extra search terms in `scanner.extra_categories` (tea, oats, ghee, rice, dry fruits, stationery, LED bulbs, mice, earphones, air fryers, …). All lists are sorted by discount, and reading stops once the listings fall 10 points below the lowest deal level (50%). You can only get alerts for what QuickCompare itself shows: in-app or cart-only offers that QuickCompare doesn't list can't be detected.
 
-Fees and final payable amounts are **not shown by QuickCompare**, so alerts label them *unverified*. "View deal" links point at the real shopping-app URL captured from QuickCompare's button (only when captured). "Compare" opens the QuickCompare product page.
+Fees and final payable amounts are **not shown by QuickCompare**, so the price in an alert excludes delivery and handling fees. "View deal" links point at the real shopping-app URL captured from QuickCompare's button (only when captured). "Compare" opens the QuickCompare product page.
 
 **Re-alerts** happen only on first qualification, a further ≥ 3% drop (1 h cooldown), return to stock, or a deal coming back after it ended (6 h cooldown). The fingerprint is product + platform + location + price + pack. Telegram sends are retried only when Telegram certainly didn't receive them, so retries never create duplicates.
 
