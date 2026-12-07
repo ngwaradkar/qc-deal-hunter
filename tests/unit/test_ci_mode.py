@@ -54,3 +54,52 @@ def test_daily_summary_due_once_after_time(monkeypatch, tmp_path):
     assert not app.summary_due(day.replace(hour=22, minute=7))
     assert app.summary_due((day + timedelta(days=1)).replace(hour=21, minute=30))
     assert "GitHub" in app.request_scan("telegram")
+
+
+class _FakeNotifier:
+    def __init__(self):
+        self.sent = []
+
+    def send_deal(self, c, d, h, peers, loc, reason):
+        from notifications.telegram import SendResult
+        self.sent.append((c["name"], reason))
+        return SendResult("sent", 1, None)
+
+
+def test_alert_sent_immediately_and_not_repeated_at_end(tmp_path):
+    import copy
+    from scanner.scan import LocationScanner, ScanOutcome
+    db = Database(tmp_path / "t.sqlite3")
+    cfg = copy.deepcopy(config.load_static_config())
+    cfg["paused"] = False
+    loc = {"id": "test_loc", "label": "Sample Tower", "enabled": True}
+    n = _FakeNotifier()
+    sc = LocationScanner(db, cfg, loc, "test", notifier=n)
+    sc.scan_id = db.start_scan(loc["id"], "test")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    c = {"product_key": "pk1", "qc_path": "/p/singara-flour-500-g-1", "name": "Singara Flour", "brand": "bb Royal",
+         "pack_raw": "500 g", "platform": "bigbasket", "mrp": 180.0, "price": 40.0, "in_stock": True,
+         "url": "https://quickcompare.in/p/singara-flour-500-g-1", "source": "product_page", "offer_text": "",
+         "observed_at": now, "listing_name": "bb Royal Singara Flour", "listing_brand": "bb Royal",
+         "name_verified": True, "verified_product_page": True, "card_pack_raw": "500 g", "peers": []}
+    c["observation_id"] = sc.record({k: v for k, v in c.items() if k in
+                                     {"product_key", "qc_path", "name", "brand", "pack_raw", "platform", "mrp", "price",
+                                      "in_stock", "url", "source", "offer_text", "observed_at"}})
+    sc.product_obs.append(c)
+    sc._alert_now(None, [c])
+    assert n.sent == [("Singara Flour", "new deal")] and sc.alerts_sent == 1
+    out = ScanOutcome(sc.scan_id, loc["id"], "ok")
+    sc.detect_and_alert(out, None)
+    assert n.sent == [("Singara Flour", "new deal")]   # end of scan: no duplicate
+    assert out.alerts_sent == 1 and out.confirmed
+
+
+def test_no_immediate_alert_in_baseline_mode(tmp_path):
+    import copy
+    from scanner.scan import LocationScanner
+    db = Database(tmp_path / "t.sqlite3")
+    cfg = copy.deepcopy(config.load_static_config())
+    n = _FakeNotifier()
+    sc = LocationScanner(db, cfg, {"id": "l", "label": "L", "enabled": True}, "test", notifier=n, baseline=True)
+    sc._alert_now(None, [{"platform": "bigbasket", "observation_id": 1}])
+    assert n.sent == []

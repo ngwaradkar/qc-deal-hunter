@@ -77,7 +77,7 @@ Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "
 * the price is fresh (< 90 min old) and has a valid QuickCompare product link;
 * no coupon / cart-value / membership condition is shown, and the item isn't a near-expiry clearance listing (best-before within 2 days);
 * the MRP is not inflated compared with other platforms' MRP for the same product;
-* just before sending, the product page is opened again, and the alert is held if price, MRP, stock or pack changed.
+* alerts go out **as soon as** a deal is verified on its product page (that page also re-confirms the location), not at the end of the scan. Anything not sent then is sent at the end, after the product page is opened again; it's held if price, MRP, stock or pack changed. `"send_immediately": false` under `alerts` restores end-of-scan sending.
 
 Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list.
 

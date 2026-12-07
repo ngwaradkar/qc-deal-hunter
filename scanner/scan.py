@@ -53,6 +53,7 @@ class LocationScanner:
         self.scan_id = 0
         self.n_obs = 0
         self.product_pages = 0
+        self.alerts_sent = 0
         self.verified_paths: set[str] = set()
         self.product_obs: list[dict] = []     # product-page observations (candidates + peers)
         self.keys_seen: set[str] = set()
@@ -141,6 +142,7 @@ class LocationScanner:
         for e in group:
             e["peers"] = [p for p in group if p is not e]
         self.product_obs.extend(group)
+        self._alert_now(s, group)
 
     # ------------------------------------------------------------ deals page
     def scan_deals(self, s) -> None:
@@ -416,6 +418,7 @@ class LocationScanner:
         if status in ("ok", "partial") and location_ok and not detected:
             self.detect_and_alert(out, None)  # no live browser: deals are stored, alerts are not sent
         out.status, out.error = status, error
+        out.alerts_sent = self.alerts_sent
         self.db.finish_scan(self.scan_id, status=status, location_verified=int(bool(location_ok)),
                             verified_address=None if self.redact else address,
                             error=(error or None) and (("location changed during scan (details sent to Telegram)"
@@ -442,23 +445,90 @@ class LocationScanner:
                 return card
         return None
 
-    def detect_and_alert(self, out: ScanOutcome, s=None) -> None:
-        now = datetime.now(timezone.utc)
+    def _evaluate(self, c: dict, now: datetime) -> tuple:
+        """Qualify one product-page observation: (state key, decision, history, peers)."""
         hcfg = self.cfg["history"]
+        k = dedup.state_key(c["product_key"], c["platform"], self.loc["id"])
+        prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], c["product_key"], self.scan_id,
+                                                  since=iso(now - timedelta(days=30)))]
+        h = history.compute(prior, c.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
+        peers = [p for p in c["peers"] if match(c.get("listing_brand"), c["listing_name"], c.get("pack_raw"),
+                                                p.get("listing_brand"), p["listing_name"], p.get("pack_raw"),
+                                                self.cfg["verification"]["min_name_similarity"]).same
+                 or (p.get("qc_path") == c.get("qc_path")
+                     and packs_equal(parse_pack(p.get("pack_raw")), parse_pack(c.get("pack_raw"))))]
+        d = detector.evaluate(c, h, peers, self.cfg, self.enabled, now, True)
+        return k, d, h, peers
+
+    def _send(self, s, k: str, c: dict, d, h, peers, now: datetime, fresh: bool) -> str:
+        """Send one qualifying deal unless dedup/cooldown says no. `fresh` means the
+        product page was read moments ago (location verified on it), so no re-check
+        is needed; otherwise the product page is opened again first.
+        Returns sent | uncertain | failed | skipped | held | cap."""
+        if self.alerts_sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
+            return "cap"
+        state = self.db.get_alert_state(k)
+        ok, reason = dedup.should_alert(dict(state) if state else None, c["price"], now, self.cfg)
+        pack = parse_pack(c.get("pack_raw"))
+        fp = dedup.fingerprint(c["product_key"], c["platform"], self.loc["id"], c["price"],
+                               pack.key if pack else (c.get("pack_raw") or ""))
+        if ok and reason == "new deal" and self.db.alert_already_sent(fp):
+            ok = False
+        if not ok:
+            if state and state["state"] != "active":
+                self.db.upsert_alert_state(k, state="active", unseen_count=0)
+            return "skipped"
+        if not fresh:
+            if s is None:
+                log.info("alert for %s held: no live browser for the final re-check", c["name"])
+                return "held"
+            try:
+                again = self.recheck(s, c)
+            except LocationDrift:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("final re-check failed for %s: %s; alert held", c["name"], e)
+                return "held"
+            if not again or not again.get("in_stock") or again.get("price") != c["price"] or again.get("mrp") != c["mrp"]:
+                log.info("alert for %s held: listing changed on re-check (%s)", c["name"],
+                         None if not again else (again.get("price"), again.get("mrp"), again.get("in_stock")))
+                return "held"
+            c = {**c, "observed_at": iso()}  # verified-at = the re-check time
+        alert_id = self.db.create_alert(fp, k, reason, self.scan_id)
+        result = self.notifier.send_deal(c, d, h, peers, self.loc, reason)
+        self.db.update_alert(alert_id, status=result.status, message_id=result.message_id,
+                             sent_at=iso() if result.status == "sent" else None, error=result.error)
+        if result.status in ("sent", "uncertain"):
+            self.alerts_sent += 1
+            self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
+                                       state="active", unseen_count=0)
+        return result.status
+
+    def _alert_now(self, s, group: list[dict]) -> None:
+        """Alert as soon as a deal is verified on its product page (location was
+        verified on that same page), instead of waiting for the end of the scan."""
+        if self.baseline or not self.notifier or not self.cfg["alerts"].get("send_immediately", True):
+            return
+        now = datetime.now(timezone.utc)
+        for c in group:
+            if c["platform"] not in self.enabled or "observation_id" not in c:
+                continue
+            k, d, h, peers = self._evaluate(c, now)
+            if d.status == "confirmed":
+                try:
+                    self._send(s, k, c, d, h, peers, now, fresh=True)
+                except Exception as e:  # noqa: BLE001 - a failed send must not stop the scan
+                    log.warning("immediate alert for %s failed: %s", c.get("name"), e)
+
+    def detect_and_alert(self, out: ScanOutcome, s=None) -> None:
+        """End of scan: store every decision, update alert states, and send any
+        qualifying deal that was not already alerted during the scan."""
+        now = datetime.now(timezone.utc)
         decided: dict[str, tuple] = {}
         for c in self.product_obs:
             if c["platform"] not in self.enabled or "observation_id" not in c:
                 continue
-            k = dedup.state_key(c["product_key"], c["platform"], self.loc["id"])
-            prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], c["product_key"], self.scan_id,
-                                                      since=iso(now - timedelta(days=30)))]
-            h = history.compute(prior, c.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
-            peers = [p for p in c["peers"] if match(c.get("listing_brand"), c["listing_name"], c.get("pack_raw"),
-                                                    p.get("listing_brand"), p["listing_name"], p.get("pack_raw"),
-                                                    self.cfg["verification"]["min_name_similarity"]).same
-                     or (p.get("qc_path") == c.get("qc_path")
-                         and packs_equal(parse_pack(p.get("pack_raw")), parse_pack(c.get("pack_raw"))))]
-            d = detector.evaluate(c, h, peers, self.cfg, self.enabled, now, True)
+            k, d, h, peers = self._evaluate(c, now)
             if d.status == "below_threshold":
                 decided.setdefault(k, ("below", c, d, h, peers))
                 continue
@@ -513,46 +583,14 @@ class LocationScanner:
             return
         if not self.notifier:
             return
-        sent = 0
         for score, k, c, d, h, peers in sorted(confirmed, key=lambda x: -x[0]):
-            if sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
-                break
-            state = self.db.get_alert_state(k)
-            ok, reason = dedup.should_alert(dict(state) if state else None, c["price"], now, self.cfg)
-            pack = parse_pack(c.get("pack_raw"))
-            fp = dedup.fingerprint(c["product_key"], c["platform"], self.loc["id"], c["price"],
-                                   pack.key if pack else (c.get("pack_raw") or ""))
-            if ok and reason == "new deal" and self.db.alert_already_sent(fp):
-                ok = False
-            if not ok:
-                if state and state["state"] != "active":
-                    self.db.upsert_alert_state(k, state="active", unseen_count=0)
-                continue
-            if s is None:
-                log.info("alert for %s held: no live browser for the final re-check", c["name"])
-                continue
             try:
-                fresh = self.recheck(s, c)
+                if self._send(s, k, c, d, h, peers, now, fresh=False) == "cap":
+                    break
             except LocationDrift:
-                log.warning("location changed during final re-check; no alerts sent")
+                log.warning("location changed during final re-check; no further alerts sent")
                 break
-            except Exception as e:  # noqa: BLE001
-                log.warning("final re-check failed for %s: %s; alert held", c["name"], e)
-                continue
-            if not fresh or not fresh.get("in_stock") or fresh.get("price") != c["price"] or fresh.get("mrp") != c["mrp"]:
-                log.info("alert for %s held: listing changed on re-check (%s)", c["name"],
-                         None if not fresh else (fresh.get("price"), fresh.get("mrp"), fresh.get("in_stock")))
-                continue
-            c = {**c, "observed_at": iso()}  # verified-at = the re-check time
-            alert_id = self.db.create_alert(fp, k, reason, self.scan_id)
-            result = self.notifier.send_deal(c, d, h, peers, self.loc, reason)
-            self.db.update_alert(alert_id, status=result.status, message_id=result.message_id,
-                                 sent_at=iso() if result.status == "sent" else None, error=result.error)
-            if result.status in ("sent", "uncertain"):
-                sent += 1
-                self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
-                                           state="active", unseen_count=0)
-        out.alerts_sent = sent
+        out.alerts_sent = self.alerts_sent
 
 
 class LocationDrift(RuntimeError):

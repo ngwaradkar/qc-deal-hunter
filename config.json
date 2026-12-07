@@ -44,6 +44,7 @@
   },
   "alerts": {
     "require_history": false,
+    "send_immediately": true,
     "further_drop_min_percent": 3,
     "cooldown_further_drop_minutes": 60,
     "cooldown_back_minutes": 360,
