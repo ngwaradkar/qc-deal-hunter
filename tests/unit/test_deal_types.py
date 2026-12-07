@@ -69,3 +69,28 @@ def test_score(cfg):
     assert deal_score(52, s, 46.7, 42.9) == round(40 + 35 * 2 / 50 + 15 * 46.7 / 50 + 10 * 42.9 / 50, 1) == 64.0
     assert deal_score(100, o, 80, 80) == 100.0
     assert deal_score(80, o, -20, -5) == round(40 + 35 * 5 / 25, 1)
+
+
+@pytest.mark.parametrize("name", [
+    "Britannia Milk Bikis", "Ching's Egg Noodles", "Bread Pakoda", "Butter Chicken Masala", "Pav Bhaji Masala",
+    "Paneer Tikka Masala", "Haldiram's Moong Dal Namkeen", "Dal Makhani Ready to Eat", "Amul Kool Milk Shake",
+    "Rice Crackers", "Roasted Chana", "Tea Light Candles", "Egg Boiler", "Milk Frother", "Atta Kneader",
+    "Flour Sifter", "Oil Massager", "Tea Tree Oil", "Butter Paper", "Milk Bottle"])
+def test_processed_and_nonfood_are_not_staples(cfg, name):
+    assert kind(cfg, name) != "staple"
+
+
+def test_search_term_never_makes_a_staple(cfg):
+    # Search "tea" / "rice" results whose names carry no staple word.
+    assert kind(cfg, "Milton Thermosteel Flask", "tea") != "staple"
+    assert kind(cfg, "Prestige Electric Cooker", "rice") != "staple"
+    assert kind(cfg, "Amaranth Red", "Leafy Vegetables") == "fresh"
+
+
+@pytest.mark.parametrize("name,exp", [
+    ("Apple 20W USB-C Power Adapter", "other"), ("Apple iPhone Lightning Cable", "other"),
+    ("Polo Mint", "packaged"), ("Lime Soda", "packaged"), ("Coconut Water", "packaged"),
+    ("Kellogg's Corn Flakes", "packaged"), ("Red Chilli Powder", "packaged"), ("Ginger Garlic Paste", "packaged"),
+    ("Amul Butter", "staple"), ("Fortune Rice Bran Oil", "staple"), ("Rice Flakes (Poha)", "staple")])
+def test_brand_and_product_form_words(cfg, name, exp):
+    assert kind(cfg, name) == exp

@@ -25,6 +25,7 @@ class DealType:
     min_below_usual: float | None = None
     keywords: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
+    name_only: bool = False       # only the product name can select this type, never the search term
 
 
 def load_types(cfg: dict) -> list[DealType]:
@@ -43,7 +44,7 @@ def _make(e: dict, good: float) -> DealType:
     hot = max(float(e["hot"]), good)
     return DealType(e["id"], e.get("label", e["id"]), good, hot, max(float(e["steal"]), hot),
                     float(e["min_below_usual"]) if e.get("min_below_usual") is not None else None,
-                    tuple(e.get("keywords", ())), tuple(e.get("exclude", ())))
+                    tuple(e.get("keywords", ())), tuple(e.get("exclude", ())), bool(e.get("name_only", False)))
 
 
 @lru_cache(maxsize=256)
@@ -59,11 +60,11 @@ def _match(t: DealType, text: str) -> bool:
 
 
 def classify(name: str | None, context: str | None, types: list[DealType], cfg: dict | None = None) -> DealType:
-    for text in (name, context):
+    for text, is_name in ((name, True), (context, False)):
         if not text:
             continue
         for t in types[:-1]:
-            if _match(t, text):
+            if (is_name or not t.name_only) and _match(t, text):
                 return t
     return types[-1]
 

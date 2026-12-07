@@ -175,3 +175,12 @@ def test_threshold_command_moves_other_only(tmp_path):
     shown = h.cmd_threshold([])
     assert "Daily staple: 50%" in shown and "Electronics &amp; other: 80%" in shown
     assert "Fresh produce: 65%" in shown and "Packaged &amp; household: 65%" in shown
+
+
+def test_pending_listings_best_margin_first(tmp_path):
+    sc = _scanner(Database(tmp_path / "t.sqlite3"))
+    cat = {"name": "mouse", "source": "config", "path": "/x"}
+    pending = [(cat, {"name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 22.0}),   # 78% vs 75: +3
+               (cat, {"name": "Toned Milk", "brand": "Amul", "mrp": 32.0, "price": 12.0}),       # 62.5% vs 50: +12.5
+               (cat, {"name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 6.0})]          # 70% vs 65: +5
+    assert [r["name"] for _, r in sc._by_margin(pending)] == ["Toned Milk", "Lay's Chips", "Wireless Mouse"]

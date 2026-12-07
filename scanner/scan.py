@@ -309,7 +309,8 @@ class LocationScanner:
         if skipped:
             log.info("[%s] %d cold categories skipped this round", self.loc["id"], skipped)
         seen_groups = set()
-        for cat, r in pending:
+        # Best deals first, so the product-page cap is spent where it matters most.
+        for cat, r in self._by_margin(pending):
             g = (r.get("brand"), r["name"])
             if g in seen_groups:
                 continue
@@ -327,6 +328,14 @@ class LocationScanner:
     def _good_level(self, name: str | None, brand: str | None, category: str | None) -> float:
         """MRP-discount level at which this listing becomes a candidate (its product type's Good level)."""
         return classify(" ".join(x for x in (brand, name) if x), category, self.types).good
+
+    def _by_margin(self, pending: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
+        """Listings ordered by how far their discount exceeds their product type's level."""
+        def margin(cr):
+            cat, r = cr
+            d = mrp_discount(r.get("mrp"), r.get("price"))
+            return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat["name"])
+        return sorted(pending, key=margin, reverse=True)
 
     def _cold_skip(self, cat: dict) -> str | None:
         """A category whose last two reads showed nothing near the lowest type level is
