@@ -1,0 +1,122 @@
+# QuickCompare Autonomous Telegram Deal Hunter
+
+A small Windows app that checks **quickcompare.in** every hour for your delivery location, keeps its own price history, and sends you a Telegram message when a grocery item is **≥ 75% below MRP *and* genuinely cheaper than its usual price**. It runs on its own via Windows Task Scheduler; Claude Code does not need to be open.
+
+* Only data source: quickcompare.in (rendered pages a person would see). Blinkit, Zepto, Instamart, BigBasket and Flipkart Minutes are **never** contacted directly; their links are only recorded from QuickCompare's buttons.
+* Free: no paid APIs, no AI models, no scraping services.
+* Light: one minimised Edge window during a scan (about 15–30 min per hour), closed afterwards.
+
+---
+
+## 1. One-time setup
+
+1. Install **Python 3.12** from python.org (tick "Add python.exe to PATH" / the `py` launcher). Microsoft Edge is already on Windows 11.
+2. Double-click **`scripts\setup.bat`**. It creates `.venv`, installs pinned packages, creates `.env` from `.env.example`, runs a self-check and the unit tests.
+
+## 2. Telegram setup (about 3 minutes)
+
+1. In Telegram, open **@BotFather** (blue tick) → send `/newbot`.
+2. Give it a name (e.g. *My Deal Hunter*) and a username ending in `bot` (e.g. `my_qc_deals_bot`).
+3. BotFather replies with a **token** like `123456789:AA…`. Open `.env` in Notepad and paste it after `TELEGRAM_BOT_TOKEN=`. **Don't paste it in any chat** (including Claude) or share it.
+4. Open your new bot in Telegram and press **Start** (or send `/start`).
+5. In the project folder run:
+   ```powershell
+   .venv\Scripts\python.exe main.py find-chat-id
+   ```
+   Copy the printed number into `TELEGRAM_CHAT_ID=` in `.env`.
+6. Send a test message:
+   ```powershell
+   .venv\Scripts\python.exe main.py test-telegram
+   ```
+7. If the service is already running, restart it so it picks up `.env`: `scripts\stop.bat`, then `scripts\start.bat`.
+
+## 3. Run it
+
+* Start now: `scripts\start.bat`. The first scan begins about 10 seconds later.
+* Stop: `scripts\stop.bat`.
+* Auto-start at logon with crash recovery: run `powershell -ExecutionPolicy Bypass -File scripts\install_scheduler.ps1`. It prints exactly what it will register and asks before changing anything. Remove it with `-Uninstall`.
+
+> ⚠️ **Monitoring stops while the PC is asleep, hibernating, off, or signed out.** It resumes automatically when you sign in again. To keep it running, set *Settings → System → Power → Screen and sleep → "When plugged in, put my device to sleep after: Never"*. Locking the screen is fine. QuickCompare only serves data to a normal (non-headless) browser, so a signed-in session is required. See `docs/HOSTING.md` for always-on options.
+
+## 3b. Run it on GitHub instead (works while your PC is off)
+
+`.github/workflows/hourly.yml` runs one scan round every hour on GitHub Actions (Linux, Playwright's Chromium in a visible window under a virtual display; tested to work without any VPN/proxy).
+
+1. Repository secrets (Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `QCDH_LOCATIONS` = the contents of your `locations.json`.
+2. Start the first run by hand (Actions → *Hourly deal scan* → Run workflow) with **baseline** ticked if you already received alerts from the PC version: current deals are then recorded as already alerted.
+3. Stop the PC version (`scripts\stop.bat`) so you don't get duplicate alerts.
+
+Differences from the PC version: commands such as `/status` are answered at the start and end of each run (so up to about an hour later); `/scan` and `/interval` can't change the hourly schedule; the price history kept between runs is trimmed to 3 days of category listings (product pages 35 days). Public-repository logs only show counts, never your locations; details and failures go to Telegram.
+
+## 4. Telegram commands (only your chat id is obeyed)
+
+| Command | What it does |
+|---|---|
+| `/deals` | Confirmed deals from the latest successful scan per location, plus the separate *promising – awaiting history* list |
+| `/top3` | Best three confirmed deals |
+| `/scan` | Scan now (never overlaps a running scan) |
+| `/status` | Health, last scans, category coverage, per-app availability, next scan |
+| `/history amul ghee` | Our stored price history for matching products |
+| `/location` · `/location enable <id>` | Show / toggle locations |
+| `/threshold 75` | Show / set the MRP-discount threshold |
+| `/interval 60` | Show / set minutes between scans (20–1440) |
+| `/platforms` · `/platforms disable zepto` | Show / toggle platforms (DMart is always excluded) |
+| `/pause` · `/resume` | Pause / resume scheduled scans |
+| `/start` · `/help` | Help |
+
+A **daily summary** arrives at **21:00 IST**: scans, products, categories, deals, top 3, max discount and savings, per-platform and per-location counts, failed scans, and health.
+
+## 5. How a deal qualifies
+
+Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "% OFF" label is ignored. A listing is alerted as soon as all of these hold:
+
+* the location was verified before **and** after the scan (place id, pincode, coordinates, address, and the header text all match);
+* the platform is enabled (never DMart), the item is in stock, and MRP and price are valid and non-zero;
+* name and pack size were re-verified on the QuickCompare product page. Variable-weight produce ("280-320g") is accepted and labelled *variable weight*. Unknown pack formats are not;
+* discount ≥ threshold (default 75%);
+* the price is fresh (< 90 min old) and has a valid QuickCompare product link;
+* no coupon / cart-value / membership condition is shown, and the item isn't a near-expiry clearance listing (best-before within 2 days);
+* the MRP is not inflated compared with other platforms' MRP for the same product;
+* just before sending, the product page is opened again, and the alert is held if price, MRP, stock or pack changed.
+
+Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list.
+
+**Coverage:** QuickCompare's price-drops page, its category pages, its trending searches, and about 40 extra search terms in `scanner.extra_categories` (tea, oats, ghee, rice, ice cream, dry fruits, stationery, LED bulbs, cookware, …). All lists are sorted by discount, and reading stops once the listings fall well below the threshold. You can only get alerts for what QuickCompare itself shows: in-app or cart-only offers that QuickCompare doesn't list can't be detected.
+
+Fees and final payable amounts are **not shown by QuickCompare**, so alerts label them *unverified*. "View deal" links point at the real shopping-app URL captured from QuickCompare's button (only when captured). "Compare" opens the QuickCompare product page.
+
+**Re-alerts** happen only on first qualification, a further ≥ 3% drop (1 h cooldown), return to stock, or a deal coming back after it ended (6 h cooldown). The fingerprint is product + platform + location + price + pack. Telegram sends are retried only when Telegram certainly didn't receive them, so retries never create duplicates.
+
+A **failed scan is never reported as "0 deals"**: it shows as FAILED in `/status`, in the daily summary, and as a one-time warning message.
+
+## 6. Configuration
+
+`config.json` holds threshold, interval, platforms, locations, history/verification rules, cooldowns and scanner limits. Telegram commands store overrides in the database, so `config.json` is never rewritten. Locations are fully separate: each has its own browser profile (`data/profiles/<id>`), its own history and its own alert state.
+
+**Locations** are personal data, so they are not in git: put them in `locations.json` next to `config.json` (same fields as the example in `config.json`; find a place's id with `main.py locate "<place>"`). On GitHub they come from the `QCDH_LOCATIONS` secret. Each location is scanned in turn with its own location check, history and alerts; turn one off with `/location disable <id>`.
+## 7. Tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+```
+runs the mock-data unit tests (price math, pack parsing, location validation, matching, detection, dedup, robots, Telegram formatting/auth/retries).
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests/live -m live -s
+```
+runs the live test against quickcompare.in (opens Edge; takes ~1 minute).
+
+## 8. Files
+
+```
+main.py                CLI entry (serve, scan-once, test-telegram, find-chat-id, check, locate, status, summary)
+config.py / config.json
+scanner/               browser session, robots.txt, location verify/select, DOM extractors, category discovery, scan orchestration
+intelligence/          units & pack sizes, matching, history stats, deal detector, dedup
+notifications/         Telegram client, message formatting, commands, daily summary
+database/db.py         SQLite schema + queries (data/deal_hunter.sqlite3)
+scheduler/runner.py    service: APScheduler + Telegram polling, single-instance lock
+scripts/               setup.bat, start.bat, stop.bat (+stop.ps1), install_scheduler.ps1
+docs/                  FEASIBILITY.md (live-site evidence), RESEARCH.md, HOSTING.md, TEST_REPORT.md
+logs/                  rotating logs (2 MB × 5)
+```

@@ -1,0 +1,11 @@
+# secrets and personal data
+.env
+locations.json
+# runtime data (database, browser profiles, evidence, logs)
+data/
+logs/
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

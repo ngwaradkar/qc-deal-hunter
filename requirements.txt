@@ -1,0 +1,7 @@
+# Pinned, checked on PyPI 2026-12-06. Python 3.12 (3.10+ supported).
+playwright==1.65.3        # Apache-2.0 - drives the installed Microsoft Edge (no browser download needed)
+httpx==0.29.0             # BSD-3-Clause - Telegram Bot API, robots.txt, sitemap
+APScheduler==3.11.3       # MIT - interval scans + 21:00 IST daily summary
+python-dotenv==1.2.4      # BSD-3-Clause - loads .env
+tzdata==2026.6            # Apache-2.0 - Asia/Kolkata timezone data on Windows
+pytest==9.2.0             # MIT - tests

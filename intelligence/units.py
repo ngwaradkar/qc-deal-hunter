@@ -1,0 +1,170 @@
+"""Price and pack-size parsing. Pure functions, no I/O.
+
+Pack sizes are normalised to a base unit (g, ml or pc) and a total quantity.
+Variable-weight ranges ("190-210g") are kept as an *approximate* pack (exact
+bounds, midpoint for unit price, never equal to an exact pack). Unknown or
+conflicting formats return None rather than a guess."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+_RUPEE = re.compile(r"₹\s*([0-9][0-9,]*(?:\.[0-9]+)?)")
+_UNIT_FACTORS = {
+    "g": ("g", 1), "gm": ("g", 1), "gms": ("g", 1), "gram": ("g", 1), "grams": ("g", 1), "gr": ("g", 1),
+    "kg": ("g", 1000), "kgs": ("g", 1000), "kilo": ("g", 1000),
+    "mg": ("g", 0.001),
+    "ml": ("ml", 1), "mls": ("ml", 1),
+    "l": ("ml", 1000), "ltr": ("ml", 1000), "ltrs": ("ml", 1000), "litre": ("ml", 1000), "liter": ("ml", 1000),
+    "litres": ("ml", 1000), "lt": ("ml", 1000),
+    "pc": ("pc", 1), "pcs": ("pc", 1), "piece": ("pc", 1), "pieces": ("pc", 1), "u": ("pc", 1), "unit": ("pc", 1),
+    "units": ("pc", 1), "n": ("pc", 1), "nos": ("pc", 1), "no": ("pc", 1), "tablets": ("pc", 1), "sheets": ("pc", 1),
+    "bags": ("pc", 1), "pods": ("pc", 1), "sachets": ("pc", 1), "rolls": ("pc", 1), "pack": ("pc", 1),
+    "packs": ("pc", 1), "dozen": ("pc", 12), "pair": ("pc", 2),
+}
+_UNIT_RE = "|".join(sorted((re.escape(u) for u in _UNIT_FACTORS), key=len, reverse=True))
+_QTY = re.compile(rf"(\d+(?:\.\d+)?)\s*({_UNIT_RE})\b", re.I)
+_MULT_PRE = re.compile(rf"(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*({_UNIT_RE})\b", re.I)
+_MULT_POST = re.compile(rf"(\d+(?:\.\d+)?)\s*({_UNIT_RE})\s*[x×*]\s*(\d+)\b", re.I)
+_RANGE = re.compile(rf"(\d+(?:\.\d+)?)\s*({_UNIT_RE})?\s*[-–]\s*(\d+(?:\.\d+)?)\s*({_UNIT_RE})\b", re.I)
+_INNER = re.compile(r"\(([^)]*)\)")
+
+
+def parse_rupees(text: str | None) -> float | None:
+    if not text:
+        return None
+    m = _RUPEE.search(text)
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def all_rupees(text: str) -> list[float]:
+    return [float(x.replace(",", "")) for x in _RUPEE.findall(text or "")]
+
+
+def mrp_discount(mrp: float | None, price: float | None) -> float | None:
+    """(MRP - price) / MRP * 100, computed locally. None when inputs are invalid."""
+    if mrp is None or price is None or mrp <= 0 or price <= 0 or price > mrp:
+        return None
+    return round((mrp - price) / mrp * 100.0, 2)
+
+
+@dataclass(frozen=True)
+class Pack:
+    qty: float          # total quantity in base unit
+    unit: str           # g | ml | pc
+    count: int          # number of inner packs
+    raw: str
+    approx: bool = False          # variable weight: qty is the midpoint of [lo, hi]
+    lo: float | None = None
+    hi: float | None = None
+
+    @property
+    def key(self) -> str:
+        if self.approx:
+            return f"{_num(self.lo)}-{_num(self.hi)}{self.unit}"
+        return f"{_num(self.qty)}{self.unit}"
+
+
+def _num(v: float) -> int | float:
+    q = round(v, 3)
+    return int(q) if q == int(q) else q
+
+
+def parse_pack(raw: str | None) -> Pack | None:
+    if not raw:
+        return None
+    text = raw.strip()
+    # "1 pack (500 ml)" -> inner quantity is authoritative
+    inner = _INNER.search(text)
+    if inner and _QTY.search(inner.group(1)):
+        outer = text[: inner.start()].strip()
+        p = parse_pack(inner.group(1))
+        if p is None:
+            return None
+        if p.approx:
+            # "500 g (4 pcs - 5 pcs)": an exact outer weight beats an approximate inner count.
+            o = parse_pack(outer) if outer else None
+            if o is not None and not o.approx and o.unit in ("g", "ml"):
+                return Pack(o.qty, o.unit, o.count, raw)
+        n = re.match(r"(\d+)\s*(?:pack|packs|pc|pcs|u|unit)s?\b", outer, re.I)
+        mult = int(n.group(1)) if n else 1
+        return Pack(p.qty * mult, p.unit, p.count * mult, raw, p.approx,
+                    p.lo * mult if p.approx else None, p.hi * mult if p.approx else None)
+    t = text.lower().replace("|", " ")
+    ranges = _RANGE.findall(t)
+    if ranges:
+        if len(ranges) > 1:
+            return None
+        lo, lo_u, hi, hi_u = ranges[0]
+        (b1, f1), (b2, f2) = _UNIT_FACTORS[(lo_u or hi_u).lower()], _UNIT_FACTORS[hi_u.lower()]
+        lo, hi = float(lo) * f1, float(hi) * f2
+        if b1 != b2 or lo <= 0 or hi < lo:
+            return None
+        return Pack((lo + hi) / 2, b1, 1, raw, True, lo, hi)
+    m = _MULT_PRE.search(t)
+    if m:
+        n, q, u = int(m.group(1)), float(m.group(2)), m.group(3).lower()
+        base, f = _UNIT_FACTORS[u]
+        return Pack(n * q * f, base, n, raw)
+    m = _MULT_POST.search(t)
+    if m:
+        q, u, n = float(m.group(1)), m.group(2).lower(), int(m.group(3))
+        base, f = _UNIT_FACTORS[u]
+        return Pack(n * q * f, base, n, raw)
+    found = _QTY.findall(t)
+    if not found:
+        return None
+    # Prefer a weight/volume over a count when both appear ("Pack of 2, 500 g").
+    measures = [(float(q), u.lower()) for q, u in found if _UNIT_FACTORS[u.lower()][0] in ("g", "ml")]
+    counts = [(float(q), u.lower()) for q, u in found if _UNIT_FACTORS[u.lower()][0] == "pc"]
+    if measures:
+        if len({(_UNIT_FACTORS[u][0], q * _UNIT_FACTORS[u][1]) for q, u in measures}) > 1:
+            return None  # conflicting measures - do not guess
+        q, u = measures[0]
+        base, f = _UNIT_FACTORS[u]
+        return Pack(q * f, base, 1, raw)
+    q, u = counts[0]
+    base, f = _UNIT_FACTORS[u]
+    return Pack(q * f, base, int(q * f) if q * f == int(q * f) else 1, raw)
+
+
+def unit_price(price: float | None, pack: Pack | None) -> tuple[float, str] | None:
+    """Price per 100 g / 100 ml / 1 pc."""
+    if price is None or pack is None or pack.qty <= 0:
+        return None
+    if pack.unit in ("g", "ml"):
+        return round(price / pack.qty * 100, 2), f"100{pack.unit}"
+    return round(price / pack.qty, 2), "pc"
+
+
+def packs_equal(a: Pack | None, b: Pack | None, tol: float = 0.01) -> bool:
+    if a is None or b is None or a.unit != b.unit or a.approx != b.approx:
+        return False
+    if a.approx:
+        return abs(a.lo - b.lo) <= tol * max(a.lo, b.lo) and abs(a.hi - b.hi) <= tol * max(a.hi, b.hi)
+    return abs(a.qty - b.qty) <= tol * max(a.qty, b.qty)
+
+
+_BBD = re.compile(r"\b(?:bbd|best before|exp(?:iry)?)\s*[:\-]?\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})", re.I)
+
+
+def best_before(text: str | None):
+    """Return a date if the listing name embeds a best-before/expiry date."""
+    from datetime import date
+    if not text:
+        return None
+    m = _BBD.search(text)
+    if not m:
+        return None
+    d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if y < 100:
+        y += 2000
+    try:
+        return date(y, mth, d)
+    except ValueError:
+        return None

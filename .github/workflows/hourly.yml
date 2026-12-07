@@ -1,0 +1,60 @@
+# Hourly QuickCompare scan on GitHub Actions.
+# Personal data (delivery locations, Telegram bot token and chat id) comes only from
+# encrypted repository secrets; the app keeps its console output free of them
+# because logs of a public repository are public. Price history is carried
+# between runs in the Actions cache.
+name: Hourly deal scan
+on:
+  schedule:
+    - cron: "7 * * * *"        # every hour at :07 UTC (GitHub may start it late)
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "First run only: record current deals as already alerted (no messages)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: deal-scan
+  cancel-in-progress: false     # never cut a running scan short; the next one waits
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      QCDH_CI: "1"
+      QCDH_BROWSER_CHANNEL: ""          # Playwright's own Chromium (Edge is Windows-only)
+      QCDH_CATEGORY_OBS_DAYS: "3"       # keep the carried database small
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Cache Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+      - run: python -m playwright install --with-deps chromium
+      - name: Restore deal history
+        uses: actions/cache/restore@v4
+        with:
+          path: data/deal_hunter.sqlite3
+          key: qcdh-db-${{ github.run_id }}
+          restore-keys: qcdh-db-
+      - name: Scan (visible browser under a virtual display)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          QCDH_LOCATIONS: ${{ secrets.QCDH_LOCATIONS }}
+        run: xvfb-run -a python main.py run-once ${{ inputs.baseline && '--baseline' || '' }}
+      - name: Save deal history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/deal_hunter.sqlite3
+          key: qcdh-db-${{ github.run_id }}-${{ github.run_attempt }}

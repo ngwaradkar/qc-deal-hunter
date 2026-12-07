@@ -1,0 +1,564 @@
+"""Full scan of one location: verify location -> price-drop (deals) section ->
+discovered categories -> product-page verification -> detection -> alerts.
+
+A scan that fails is recorded as failed (never as '0 deals'). Alerts are only
+produced when the location verified both before and after collection."""
+from __future__ import annotations
+
+import logging
+import time
+import traceback
+from collections import Counter
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+from datetime import datetime, timedelta, timezone
+
+from config import EVIDENCE_DIR, enabled_platforms, running_in_ci
+from database.db import Database, iso
+from intelligence import dedup, detector, history
+from intelligence.matching import full_name, match, name_similarity, product_key
+from intelligence.units import mrp_discount, packs_equal, parse_pack
+from scanner import discovery, extract, location
+from scanner.browser import BrowserSession, ScanAborted
+
+log = logging.getLogger("scanner.scan")
+ROWS = 'div[role=button][aria-label*="₹"]'
+
+
+@dataclass
+class ScanOutcome:
+    scan_id: int
+    location_id: str
+    status: str
+    error: str | None = None
+    confirmed: list = field(default_factory=list)
+    promising: list = field(default_factory=list)
+    alerts_sent: int = 0
+
+
+class LocationScanner:
+    def __init__(self, db: Database, cfg: dict, loc: dict, trigger: str, notifier=None, progress=None,
+                 baseline: bool = False):
+        self.db, self.cfg, self.loc, self.trigger = db, cfg, loc, trigger
+        # baseline: record current qualifying deals as already alerted, without sending
+        # (first run on a new host whose history is empty, to avoid repeating alerts).
+        self.baseline = baseline
+        # On public CI the database lives in a cache: keep addresses out of it.
+        self.redact = running_in_ci()
+        self.notifier = notifier
+        self.progress = progress or (lambda msg: None)
+        self.enabled = enabled_platforms(cfg)
+        self.threshold = float(cfg["threshold_percent"])
+        self.scfg = cfg["scanner"]
+        self.scan_id = 0
+        self.n_obs = 0
+        self.product_pages = 0
+        self.verified_paths: set[str] = set()
+        self.product_obs: list[dict] = []     # product-page observations (candidates + peers)
+        self.keys_seen: set[str] = set()
+        self.cat_ok = self.cat_failed = 0
+
+    # ------------------------------------------------------------ helpers
+    def record(self, o: dict) -> int:
+        pack = parse_pack(o.get("pack_raw"))
+        o = dict(o)
+        o["pack_qty"] = pack.qty if pack else None
+        o["pack_unit"] = pack.unit if pack else None
+        o["pack_count"] = pack.count if pack else None
+        o["discount_pct"] = mrp_discount(o.get("mrp"), o.get("price"))
+        o["in_stock"] = None if o.get("in_stock") is None else int(bool(o["in_stock"]))
+        o.setdefault("observed_at", iso())
+        oid = self.db.add_observation(self.scan_id, self.loc["id"], o)
+        self.n_obs += 1
+        self.keys_seen.add(f"{o['product_key']}|{o['platform']}")
+        return oid
+
+    def _check_location(self, s) -> None:
+        chk = location.verify(s.page, self.loc)
+        if not chk.ok:
+            raise LocationDrift("; ".join(chk.problems))
+
+    # ------------------------------------------------------------ product page
+    def read_product_page(self, s, origin: dict, category: str | None) -> None:
+        """Parse the product page currently open; store one observation per
+        enabled platform card and keep them as detection inputs."""
+        s.page.wait_for_selector('button[aria-label^="Open in "]', timeout=20000)
+        s.page.wait_for_timeout(1200)
+        pp = extract.product_page(s.page)
+        self._check_location(s)
+        self.product_pages += 1
+        if not pp["qc_path"].startswith("/p/"):
+            return
+        self.verified_paths.add(pp["qc_path"])
+        canon = pp["h1"] or origin.get("name") or ""
+        brands = Counter(c["brand"] for c in pp["cards"] if c.get("brand"))
+        canon_brand = brands.most_common(1)[0][0] if brands else origin.get("brand")
+        now = iso()
+        group: list[dict] = []
+        for c in pp["cards"]:
+            if not c["platform"]:
+                continue
+            listing_name = full_name(c.get("brand"), c.get("name"))
+            sim_canon = name_similarity(listing_name, full_name(canon_brand, canon))
+            sim_origin = name_similarity(listing_name, full_name(origin.get("brand"), origin.get("name") or canon))
+            name_ok = max(sim_canon, sim_origin) >= self.cfg["verification"]["min_name_similarity"]
+            pack = parse_pack(c.get("pack_raw"))
+            o = {
+                "product_key": product_key(canon_brand, canon, pack, c.get("pack_raw")),
+                "qc_path": pp["qc_path"], "name": canon, "brand": canon_brand, "category": category,
+                "pack_raw": c.get("pack_raw"), "platform": c["platform"], "mrp": c.get("mrp"),
+                "price": c.get("price"), "in_stock": c.get("in_stock"), "delivery_info": c.get("delivery_info"),
+                "unit_price_text": c.get("unit_price_text"), "url": pp["url"],
+                "image_url": pp.get("image_url") or origin.get("image_url"), "source": "product_page",
+                "offer_text": c.get("offer_text"), "site_badge": pp.get("site_low_7d"), "observed_at": now,
+            }
+            entry = {**o, "listing_name": listing_name, "listing_brand": c.get("brand"), "name_verified": name_ok,
+                     "verified_product_page": True, "open_idx": c["open_idx"],
+                     "card_pack_raw": origin.get("pack_raw") if origin.get("platform") == c["platform"] else None,
+                     "origin_price": origin.get("price") if origin.get("platform") == c["platform"] else None}
+            group.append(entry)
+        # When one platform lists several packs, only the listing matching the
+        # origin (same pack, else same price) is compared against the origin pack.
+        same_plat = [e for e in group if e["card_pack_raw"] is not None]
+        if len(same_plat) > 1:
+            opack = parse_pack(origin.get("pack_raw"))
+            hit = next((e for e in same_plat if packs_equal(parse_pack(e["pack_raw"]), opack)), None)                 or next((e for e in same_plat if e.get("price") == origin.get("price")), None)
+            if hit is not None:
+                for e in same_plat:
+                    if e is not hit:
+                        e["card_pack_raw"] = e["origin_price"] = None
+        # Capture real "View deal" links only for enabled platforms that look like candidates.
+        for e in group:
+            if e["platform"] in self.enabled:
+                e["observation_id"] = self.record({k: e[k] for k in e if k in OBS_FIELDS})
+            disc = mrp_discount(e.get("mrp"), e.get("price"))
+            if e["platform"] in self.enabled and e.get("in_stock") and disc is not None and disc >= self.threshold:
+                url = s.capture_outbound(lambda i=e["open_idx"]: s.page.locator(f'[data-qcdh-open="{i}"]').click())
+                e["outbound_url"] = url
+                if url:
+                    with self.db.conn() as cx:
+                        cx.execute("UPDATE observations SET outbound_url=? WHERE id=?", (url, e["observation_id"]))
+        for e in group:
+            e["peers"] = [p for p in group if p is not e]
+        self.product_obs.extend(group)
+
+    # ------------------------------------------------------------ deals page
+    def scan_deals(self, s) -> None:
+        self.progress("price-drop section")
+        page = s.goto("/deals", settle_ms=3000)
+        page.wait_for_selector("button:has(s) [role=link][aria-label^='Open on ']", timeout=25000)
+        self._check_location(s)
+        cards = extract.deal_cards(page)
+        log.info("[%s] deals page: %d cards", self.loc["id"], len(cards))
+        self.db.add_scan_category(self.scan_id, category="Price drops (/deals)", source="deals", url="/deals",
+                                  status="ok" if cards else "empty", groups_seen=len(cards), rows_seen=len(cards))
+        wanted = []
+        for c in cards:
+            if c["platform"] in self.enabled and c["price"]:
+                pack = parse_pack(c.get("pack_raw"))
+                self.record({"product_key": product_key(None, c["name"], pack, c.get("pack_raw")), "name": c["name"],
+                             "category": "Price drops", "pack_raw": c.get("pack_raw"), "platform": c["platform"],
+                             "mrp": c["mrp"], "price": c["price"], "in_stock": None, "image_url": c.get("image_url"),
+                             "source": "deals_card", "site_badge": c.get("site_badge")})
+                wanted.append(c)
+        for c in wanted:
+            if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
+                log.info("product page cap reached")
+                break
+            s.check_deadline()
+            try:
+                if "/deals" not in s.page.url:
+                    s.page.go_back()
+                    s.page.wait_for_selector("button:has(s) [role=link][aria-label^='Open on ']", timeout=20000)
+                current = extract.deal_cards(s.page)
+                hit = next((x for x in current if x["name"] == c["name"] and x["platform"] == c["platform"]), None)
+                if not hit:
+                    log.info("deal card %r no longer listed", c["name"])
+                    continue
+                s.throttle()
+                s.page.locator(f'[data-qcdh-card="{hit["card_idx"]}"]').click()
+                s.page.wait_for_url("**/p/**", timeout=20000)
+                self.read_product_page(s, {**c, "price": hit["price"]}, "Price drops")
+            except (ScanAborted, LocationDrift):
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("deal product page failed for %r: %s", c["name"], e)
+                s.goto("/deals", settle_ms=3000)
+
+    # ------------------------------------------------------------ categories
+    def collect_category(self, s, cat: dict) -> list[dict]:
+        page = s.goto(cat["path"], settle_ms=2000)
+        try:
+            page.wait_for_selector(ROWS, timeout=20000)
+        except Exception:  # noqa: BLE001
+            summary = extract.site_summary(page)
+            status = "empty" if summary and " 0 products" in summary else "failed"
+            # An empty list was measured (nothing to find: 0); a failed read stays unknown (NULL).
+            self.db.add_scan_category(self.scan_id, category=cat["name"], source=cat["source"], url=cat["path"],
+                                      status=status, site_summary=summary, error="no product rows rendered",
+                                      best_discount=0.0 if status == "empty" else None)
+            if status == "failed":
+                self.cat_failed += 1
+            else:
+                self.cat_ok += 1
+            return []
+        self._check_location(s)
+        seen: dict[tuple, dict] = {}
+        groups: set[tuple] = set()
+        stale_rounds = low_rounds = 0
+        # Lists are sorted by discount (high to low); once two scroll rounds bring
+        # only listings far below the threshold, the rest of the list is skipped.
+        cutoff = self.threshold - float(self.scfg.get("early_stop_margin_percent", 15))
+        while stale_rounds < 2 and low_rounds < 2 and len(groups) < self.scfg["max_groups_per_category"]:
+            before = len(seen)
+            best_new = None
+            for r in extract.category_rows(page):
+                k = (r.get("brand"), r["name"], r.get("platform_text"), r.get("pack_raw"))
+                if k not in seen:
+                    seen[k] = r
+                    dd = mrp_discount(r.get("mrp"), r.get("price"))
+                    if dd is not None and r.get("platform") in self.enabled:
+                        best_new = dd if best_new is None else max(best_new, dd)
+                groups.add((r.get("brand"), r["name"]))
+            stale_rounds = stale_rounds + 1 if len(seen) == before else 0
+            if len(seen) > before:
+                low_rounds = low_rounds + 1 if (best_new is None or best_new < cutoff) else 0
+            page.mouse.wheel(0, 2200)
+            page.wait_for_timeout(1300)
+        if not self._platforms_recorded:
+            apps = extract.apps_status(page)
+            if apps:
+                self.db.add_platform_status(self.scan_id, self.loc["id"], apps)
+                self._platforms_recorded = True
+        summary = extract.site_summary(page)
+        discs = [mrp_discount(r.get("mrp"), r.get("price")) for r in seen.values() if r.get("platform") in self.enabled]
+        discs = [x for x in discs if x is not None]
+        self.db.add_scan_category(self.scan_id, category=cat["name"], source=cat["source"], url=cat["path"],
+                                  status="ok", groups_seen=len(groups), rows_seen=len(seen), site_summary=summary,
+                                  best_discount=max(discs) if discs else 0.0)
+        self.cat_ok += 1
+        cands = []
+        for r in seen.values():
+            if r["platform"] not in self.enabled or not r.get("price"):
+                continue
+            pack = parse_pack(r.get("pack_raw"))
+            self.record({"product_key": product_key(r.get("brand"), r["name"], pack, r.get("pack_raw")),
+                         "name": r["name"], "brand": r.get("brand"), "category": cat["name"],
+                         "pack_raw": r.get("pack_raw"), "platform": r["platform"], "mrp": r.get("mrp"),
+                         "price": r["price"], "in_stock": r.get("in_stock"), "delivery_info": r.get("delivery_info"),
+                         "unit_price_text": r.get("unit_price_text"), "image_url": r.get("image_url"),
+                         "source": "category", "offer_text": r.get("row_text")})
+            d = mrp_discount(r.get("mrp"), r.get("price"))
+            if r.get("in_stock") and d is not None and d >= self.threshold:
+                cands.append(r)
+        return cands
+
+    def open_group(self, s, cat: dict, r: dict) -> bool:
+        page = s.goto(cat["path"], settle_ms=2000)
+        page.wait_for_selector(ROWS, timeout=20000)
+        for _ in range(25):
+            found = page.evaluate(
+                """([brand, name]) => { const rows=[...document.querySelectorAll('div[role=button][aria-label*="₹"]')];
+                  for (const r of rows) { const g=r.parentElement.parentElement; const h=g.firstElementChild;
+                    const t=[...h.children].map(x=>x.textContent.trim());
+                    const n = t.length>1 ? t[1] : t[0]; const b = t.length>1 ? t[0] : null;
+                    if (n===name && (brand===null || b===brand)) { h.setAttribute('data-qcdh-open-group','1'); return true; } }
+                  return false; }""", [r.get("brand"), r["name"]])
+            if found:
+                s.throttle()
+                # JS click: the virtualised list can re-render between locate and click.
+                page.evaluate("() => document.querySelector('[data-qcdh-open-group]').click()")
+                page.wait_for_url("**/p/**", timeout=20000)
+                return True
+            page.mouse.wheel(0, 2200)
+            page.wait_for_timeout(1200)
+        return False
+
+    def scan_categories(self, s, home_page) -> None:
+        cats = discovery.build(self.db, home_page, self.scfg.get("extra_categories", []), self.scfg["max_categories"])
+        log.info("[%s] %d categories discovered", self.loc["id"], len(cats))
+        pending: list[tuple[dict, dict]] = []
+        skipped = 0
+        for i, cat in enumerate(cats, 1):
+            s.check_deadline()
+            why = self._cold_skip(cat)
+            if why:
+                skipped += 1
+                self.db.add_scan_category(self.scan_id, category=cat["name"], source=cat["source"], url=cat["path"],
+                                          status="skipped", error=why)
+                continue
+            self.progress(f"category {i}/{len(cats)}: {cat['name']}")
+            try:
+                for r in self.collect_category(s, cat):
+                    pending.append((cat, r))
+            except (ScanAborted, LocationDrift):
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("category %s failed: %s", cat["name"], e)
+                self.cat_failed += 1
+                self.db.add_scan_category(self.scan_id, category=cat["name"], source=cat["source"], url=cat["path"],
+                                          status="failed", error=str(e)[:300])
+        if skipped:
+            log.info("[%s] %d cold categories skipped this round", self.loc["id"], skipped)
+        seen_groups = set()
+        for cat, r in pending:
+            g = (r.get("brand"), r["name"])
+            if g in seen_groups:
+                continue
+            seen_groups.add(g)
+            if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
+                break
+            s.check_deadline()
+            try:
+                self.verify_listing(s, cat, r)
+            except (ScanAborted, LocationDrift):
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("verification of %r failed: %s", r["name"], e)
+
+    def _cold_skip(self, cat: dict) -> str | None:
+        """A category whose last two reads showed nothing near the threshold is
+        re-read only every `cold_category_rescan_hours` (coverage is recorded as skipped)."""
+        hours = float(self.scfg.get("cold_category_rescan_hours", 0) or 0)
+        if hours <= 0:
+            return None
+        cutoff = self.threshold - float(self.scfg.get("early_stop_margin_percent", 15))
+        recent = self.db.category_recent(self.loc["id"], cat["path"])
+        # Only measured reads count: NULL (failed, or recorded before this field existed) is unknown, not cold.
+        if len(recent) < 2 or any(r["best_discount"] is None or r["best_discount"] >= cutoff for r in recent):
+            return None
+        age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(recent[0]["started_at"])).total_seconds() / 3600
+        if age_h >= hours:
+            return None
+        return f"cold: best discount < {cutoff:g}% in last 2 reads; re-read after {hours:g} h"
+
+    def verify_listing(self, s, cat: dict, r: dict) -> None:
+        """Open the listing's QuickCompare product page: directly when its path is
+        known from an earlier scan, else by clicking it in the category list."""
+        key = product_key(r.get("brand"), r["name"], parse_pack(r.get("pack_raw")), r.get("pack_raw"))
+        path = self.db.get_product_path(key)
+        if path:
+            try:
+                s.goto(path, settle_ms=1500)
+                self.read_product_page(s, r, cat["name"])
+                return
+            except (ScanAborted, LocationDrift):
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.info("direct product page for %r failed (%s); opening via list", r["name"], e)
+        if self.open_group(s, cat, r):
+            self.read_product_page(s, r, cat["name"])
+            got = urlsplit(s.page.url).path
+            if got.startswith("/p/"):
+                self.db.set_product_path(key, got)
+
+    # ------------------------------------------------------------ main
+    def run(self) -> ScanOutcome:
+        self.scan_id = self.db.start_scan(self.loc["id"], self.trigger)
+        self._platforms_recorded = False
+        out = ScanOutcome(self.scan_id, self.loc["id"], "failed")
+        deadline = time.time() + self.scfg["scan_timeout_minutes"] * 60
+        verified_start = verified_end = False
+        address = None
+        error = None
+        status = "failed"
+        detected = False
+        try:
+            with BrowserSession(self.loc["id"], self.scfg, deadline) as s:
+                self.progress("verifying location")
+                chk = location.ensure(s, self.loc)
+                address = chk.address
+                if not chk.ok:
+                    s.screenshot(EVIDENCE_DIR / f"scan{self.scan_id}_location_failed.png")
+                    self.db.finish_scan(self.scan_id, status="location_failed", location_verified=0,
+                                        verified_address=None if self.redact else address,
+                                        error=("location check failed (details sent to Telegram)" if self.redact
+                                               else "; ".join(chk.problems)[:500]))
+                    out.status, out.error = "location_failed", "; ".join(chk.problems)
+                    return out
+                verified_start = True
+                trending_home = s.page.evaluate(discovery.TRENDING_JS)
+                if trending_home:
+                    self.db.set_setting("last_trending", trending_home)
+                try:
+                    self.scan_deals(s)
+                    deals_ok = True
+                except (ScanAborted, LocationDrift):
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    deals_ok = False
+                    log.warning("deals section failed: %s", e)
+                    self.db.add_scan_category(self.scan_id, category="Price drops (/deals)", source="deals",
+                                              url="/deals", status="failed", error=str(e)[:300])
+                s.goto("/", settle_ms=3000)
+                self.scan_categories(s, s.page)
+                s.goto("/", settle_ms=2500)
+                end = location.verify(s.page, self.loc)
+                verified_end = end.ok
+                if not end.ok:
+                    raise LocationDrift("; ".join(end.problems))
+                total = self.cat_ok + self.cat_failed
+                status = "ok" if deals_ok and (total == 0 or self.cat_failed <= 0.2 * total) else "partial"
+                s.screenshot(EVIDENCE_DIR / f"latest_{self.loc['id']}.png")
+                self.progress("detecting deals")
+                s.deadline = None  # final re-checks of qualifying deals must not be cut off
+                self.detect_and_alert(out, s)
+                detected = True
+        except LocationDrift as e:
+            status, error = "location_failed", f"location changed during scan: {e}"
+        except ScanAborted as e:
+            status, error = ("partial" if self.n_obs else "failed"), str(e)
+        except Exception as e:  # noqa: BLE001
+            status, error = "failed", f"{type(e).__name__}: {e}"
+            log.error("scan failed: %s", traceback.format_exc())
+
+        location_ok = verified_start and (verified_end or status == "partial" and error and "time limit" in error)
+        if status in ("ok", "partial") and location_ok and not detected:
+            self.detect_and_alert(out, None)  # no live browser: deals are stored, alerts are not sent
+        out.status, out.error = status, error
+        self.db.finish_scan(self.scan_id, status=status, location_verified=int(bool(location_ok)),
+                            verified_address=None if self.redact else address,
+                            error=(error or None) and (("location changed during scan (details sent to Telegram)"
+                                                        if self.redact and status == "location_failed" else error)[:500]),
+                            observations=self.n_obs,
+                            products_seen=len(self.keys_seen), categories_ok=self.cat_ok,
+                            categories_failed=self.cat_failed, product_pages=self.product_pages,
+                            deals_confirmed=len(out.confirmed), deals_promising=len(out.promising),
+                            alerts_sent=out.alerts_sent)
+        return out
+
+    # ------------------------------------------------------------ detection
+    def recheck(self, s, c: dict) -> dict | None:
+        """Re-open the product page right before alerting and return the
+        current listing for the same platform and pack (None if not found)."""
+        s.goto(c["qc_path"], settle_ms=1500)
+        s.page.wait_for_selector('button[aria-label^="Open in "]', timeout=20000)
+        s.page.wait_for_timeout(1200)
+        self._check_location(s)
+        pp = extract.product_page(s.page)
+        want = parse_pack(c.get("pack_raw"))
+        for card in pp["cards"]:
+            if card["platform"] == c["platform"] and packs_equal(parse_pack(card.get("pack_raw")), want):
+                return card
+        return None
+
+    def detect_and_alert(self, out: ScanOutcome, s=None) -> None:
+        now = datetime.now(timezone.utc)
+        hcfg = self.cfg["history"]
+        decided: dict[str, tuple] = {}
+        for c in self.product_obs:
+            if c["platform"] not in self.enabled or "observation_id" not in c:
+                continue
+            k = dedup.state_key(c["product_key"], c["platform"], self.loc["id"])
+            prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], c["product_key"], self.scan_id,
+                                                      since=iso(now - timedelta(days=30)))]
+            h = history.compute(prior, c.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
+            peers = [p for p in c["peers"] if match(c.get("listing_brand"), c["listing_name"], c.get("pack_raw"),
+                                                    p.get("listing_brand"), p["listing_name"], p.get("pack_raw"),
+                                                    self.cfg["verification"]["min_name_similarity"]).same
+                     or (p.get("qc_path") == c.get("qc_path")
+                         and packs_equal(parse_pack(p.get("pack_raw")), parse_pack(c.get("pack_raw"))))]
+            d = detector.evaluate(c, h, peers, self.cfg, self.enabled, now, True)
+            if d.status == "below_threshold":
+                decided.setdefault(k, ("below", c, d, h, peers))
+                continue
+            prev = decided.get(k)
+            if prev and prev[0] != "below" and prev[2].score >= d.score:
+                continue
+            decided[k] = (d.status, c, d, h, peers)
+
+        confirmed = []
+        for k, (st, c, d, h, peers) in decided.items():
+            if st == "below":
+                continue
+            metrics = {**d.metrics, "discount_pct": d.discount_pct,
+                       "other_platforms": [{"platform": p["platform"], "price": p.get("price"), "mrp": p.get("mrp"),
+                                            "in_stock": p.get("in_stock")} for p in peers]}
+            self.db.add_deal(self.scan_id, self.loc["id"], c["product_key"], c["platform"], c["observation_id"],
+                             d.status, d.score, d.reasons, metrics)
+            if d.status == "confirmed":
+                confirmed.append((d.score, k, c, d, h, peers))
+                out.confirmed.append(k)
+            elif d.status == "promising":
+                out.promising.append(k)
+
+        # Alert state transitions (only from a successful, location-verified scan).
+        confirmed_keys = {k for _, k, *_ in confirmed}
+        for row in self.db.all_alert_states(self.loc["id"]):
+            key = row["key"]
+            if key in confirmed_keys or row["state"] in ("ended",):
+                continue
+            entry = decided.get(key)
+            if entry is None:
+                pk_plat = key.rsplit("|", 1)[0]
+                if pk_plat in self.keys_seen:
+                    self.db.upsert_alert_state(key, state="ended", unseen_count=0)
+                else:
+                    n = (row["unseen_count"] or 0) + 1
+                    new = "ended" if n >= self.cfg["alerts"]["unseen_scans_before_ended"] else row["state"]
+                    self.db.upsert_alert_state(key, unseen_count=n, state=new)
+            else:
+                c = entry[1]
+                self.db.upsert_alert_state(key, state="out_of_stock" if not c.get("in_stock") else "ended",
+                                           unseen_count=0)
+
+        if self.baseline:
+            for score, k, c, d, h, peers in confirmed:
+                pack = parse_pack(c.get("pack_raw"))
+                fp = dedup.fingerprint(c["product_key"], c["platform"], self.loc["id"], c["price"],
+                                       pack.key if pack else (c.get("pack_raw") or ""))
+                self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
+                                           state="active", unseen_count=0)
+            log.info("baseline: %d current deals recorded as already alerted", len(confirmed))
+            return
+        if not self.notifier:
+            return
+        sent = 0
+        for score, k, c, d, h, peers in sorted(confirmed, key=lambda x: -x[0]):
+            if sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
+                break
+            state = self.db.get_alert_state(k)
+            ok, reason = dedup.should_alert(dict(state) if state else None, c["price"], now, self.cfg)
+            pack = parse_pack(c.get("pack_raw"))
+            fp = dedup.fingerprint(c["product_key"], c["platform"], self.loc["id"], c["price"],
+                                   pack.key if pack else (c.get("pack_raw") or ""))
+            if ok and reason == "new deal" and self.db.alert_already_sent(fp):
+                ok = False
+            if not ok:
+                if state and state["state"] != "active":
+                    self.db.upsert_alert_state(k, state="active", unseen_count=0)
+                continue
+            if s is None:
+                log.info("alert for %s held: no live browser for the final re-check", c["name"])
+                continue
+            try:
+                fresh = self.recheck(s, c)
+            except LocationDrift:
+                log.warning("location changed during final re-check; no alerts sent")
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("final re-check failed for %s: %s; alert held", c["name"], e)
+                continue
+            if not fresh or not fresh.get("in_stock") or fresh.get("price") != c["price"] or fresh.get("mrp") != c["mrp"]:
+                log.info("alert for %s held: listing changed on re-check (%s)", c["name"],
+                         None if not fresh else (fresh.get("price"), fresh.get("mrp"), fresh.get("in_stock")))
+                continue
+            c = {**c, "observed_at": iso()}  # verified-at = the re-check time
+            alert_id = self.db.create_alert(fp, k, reason, self.scan_id)
+            result = self.notifier.send_deal(c, d, h, peers, self.loc, reason)
+            self.db.update_alert(alert_id, status=result.status, message_id=result.message_id,
+                                 sent_at=iso() if result.status == "sent" else None, error=result.error)
+            if result.status in ("sent", "uncertain"):
+                sent += 1
+                self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
+                                           state="active", unseen_count=0)
+        out.alerts_sent = sent
+
+
+class LocationDrift(RuntimeError):
+    pass
+
+
+OBS_FIELDS = {"product_key", "qc_path", "name", "brand", "category", "pack_raw", "platform", "mrp", "price",
+              "in_stock", "delivery_info", "unit_price_text", "url", "outbound_url", "image_url", "source",
+              "offer_text", "site_badge", "observed_at"}
