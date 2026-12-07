@@ -40,7 +40,7 @@ A small Windows app that checks **quickcompare.in** every hour for your delivery
 
 ## 3b. Run it on GitHub instead (works while your PC is off)
 
-`.github/workflows/hourly.yml` runs one scan round every hour on GitHub Actions (Linux, Playwright's Chromium in a visible window under a virtual display; tested to work without any VPN/proxy).
+`.github/workflows/hourly.yml` runs one scan round every hour at :23 UTC (:53 IST; GitHub may start it late) on GitHub Actions (Linux, Playwright's Chromium in a visible window under a virtual display; tested to work without any VPN/proxy).
 
 1. Repository secrets (Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `QCDH_LOCATIONS` = the contents of your `locations.json`.
 2. Start the first run by hand (Actions → *Hourly deal scan* → Run workflow) with **baseline** ticked if you already received alerts from the PC version: current deals are then recorded as already alerted.

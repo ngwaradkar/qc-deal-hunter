@@ -103,3 +103,14 @@ def test_no_immediate_alert_in_baseline_mode(tmp_path):
     sc = LocationScanner(db, cfg, {"id": "l", "label": "L", "enabled": True}, "test", notifier=n, baseline=True)
     sc._alert_now(None, [{"platform": "bigbasket", "observation_id": 1}])
     assert n.sent == []
+
+
+def test_next_ci_run_follows_the_workflow_cron():
+    import re
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from scheduler.runner import CI_CRON_MINUTE_UTC, next_ci_run
+    wf = Path(__file__).parents[2].joinpath(".github/workflows/hourly.yml").read_text(encoding="utf-8")
+    assert re.search(r'cron: "(\d+) \* \* \* \*"', wf).group(1) == str(CI_CRON_MINUTE_UTC)
+    assert next_ci_run(datetime(2026, 12, 7, 8, 15, tzinfo=timezone.utc)) == datetime(2026, 12, 7, 8, 23, tzinfo=timezone.utc)
+    assert next_ci_run(datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc)) == datetime(2026, 12, 7, 9, 23, tzinfo=timezone.utc)

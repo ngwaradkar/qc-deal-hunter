@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -71,6 +71,16 @@ class SingleInstance:
         self.fh.write(str(os.getpid()))
         self.fh.flush()
         return True
+
+
+# Minute of each hour at which .github/workflows/hourly.yml is scheduled (cron, UTC).
+CI_CRON_MINUTE_UTC = 23
+
+
+def next_ci_run(now_utc: datetime) -> datetime:
+    """Next scheduled GitHub run after `now_utc` (GitHub may start it later)."""
+    nxt = now_utc.replace(minute=CI_CRON_MINUTE_UTC, second=0, microsecond=0)
+    return nxt if nxt > now_utc else nxt + timedelta(hours=1)
 
 
 class App:
@@ -165,7 +175,7 @@ class App:
 
     def next_scan_text(self) -> str:
         if self.mode == "ci":
-            nxt = (datetime.now(IST) + timedelta(hours=1)).replace(minute=7, second=0, microsecond=0)
+            nxt = next_ci_run(datetime.now(timezone.utc)).astimezone(IST)
             return "next GitHub run around " + nxt.strftime("%I:%M %p IST") + " (GitHub may start it late)"
         if not self.scheduler:
             return "scheduler not running"
