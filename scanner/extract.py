@@ -75,8 +75,10 @@ ROWS_JS = r"""
     }
     const packEl = r.querySelector('div[title]');
     const unitEl = [...r.querySelectorAll('div')].find(x => x.children.length === 0 && /\/\s*\d*\s*\w+$/.test(x.textContent.trim()) && x.textContent.includes('₹'));
+    // Product picture: the nearest ancestor (card) holding an https image that is not a platform logo.
+    const isProductImg = im => /^https:/.test(im.src) && !/\/(platforms|logos)\//.test(im.src);
     let img = null; let n = group;
-    for (let i = 0; i < 3 && n && !img; i++) { n = n.parentElement; img = n && n.querySelector('img:not([width])'); }
+    for (let i = 0; i < 3 && n && !img; i++) { n = n.parentElement; img = n && [...n.querySelectorAll('img')].find(isProductImg); }
     const off = n ? [...n.querySelectorAll('span')].find(x => /% OFF$/.test(x.textContent.trim())) : null;
     out.push({aria: r.getAttribute('aria-label'), brand: hk.length > 1 ? hk[0] : null,
               name: hk.length > 1 ? hk[1] : (hk[0] || null), mrp_text: mrp, price_text: price,
@@ -192,7 +194,10 @@ PRODUCT_JS = r"""
   });
   const body = document.body.innerText;
   const og = document.querySelector('meta[property="og:image"]');
-  const gallery = h1s.length ? [...document.querySelectorAll('img')].find(im => im.alt && im.alt.trim() === h1s[h1s.length-1] && /^https:/.test(im.src)) : null;
+  // Gallery images are labelled "<name>, photo N from <app>" (older pages: exactly "<name>").
+  const hn = h1s[h1s.length-1];
+  const gallery = h1s.length ? [...document.querySelectorAll('img')].find(im => im.alt && /^https:/.test(im.src) &&
+      (im.alt.trim() === hn || im.alt.startsWith(hn + ', photo'))) : null;
   return {h1: h1s[h1s.length - 1] || null, subtitle: sub ? sub.textContent.trim() : null, cards: cards,
           image: gallery ? gallery.src : (og ? og.content : null),
           low7: (body.match(/7-day low ₹[0-9,.]+ on [A-Za-z]+ \d+/) || [null])[0],
