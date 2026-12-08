@@ -173,9 +173,15 @@ def test_back_in_stock_and_deal_back(cfg):
     st = {"last_alert_at": (NOW - timedelta(hours=7)).isoformat(), "last_alert_price": 40.0, "state": "out_of_stock"}
     assert dedup.should_alert(st, 40, NOW, cfg) == (True, "back in stock")
     st["state"] = "ended"
-    assert dedup.should_alert(st, 40, NOW, cfg) == (True, "deal is back")
+    # A deal that comes back at the same price is not news (review: 37 of 113 alerts) ...
+    assert dedup.should_alert(st, 40, NOW, cfg)[0] is False
     st["last_alert_at"] = (NOW - timedelta(hours=1)).isoformat()
     assert dedup.should_alert(st, 40, NOW, cfg)[0] is False
+    # ... unless it is cheaper than when we alerted, or a week has passed.
+    assert dedup.should_alert(st, 38.5, NOW, cfg) == (True, "deal is back")
+    assert dedup.should_alert(st, 39.5, NOW, cfg)[0] is False          # < 3% lower
+    st["last_alert_at"] = (NOW - timedelta(days=7)).isoformat()
+    assert dedup.should_alert(st, 40, NOW, cfg) == (True, "deal is back")
 
 
 # ---------------------------------------------------------------- deal types

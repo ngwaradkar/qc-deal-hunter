@@ -2,7 +2,7 @@
 
 Fingerprint = product key + platform + location + price + pack size. We alert on:
 first qualification, a further price drop, return to stock, or a deal that
-comes back after it had ended - each subject to configurable cooldowns."""
+comes back after it had ended cheaper than alerted (or a week later)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -29,9 +29,11 @@ def should_alert(state: dict | None, price: float, now: datetime, cfg: dict) -> 
             return True, "back in stock"
         return False, "back in stock but within cooldown"
     if st == "ended":
-        if now - last_at >= timedelta(minutes=a["cooldown_back_minutes"]) or (last_price and price < last_price):
+        # Listings often drop out of a scan and reappear; at the same price that is not news.
+        cheaper = bool(last_price and price <= last_price * (1 - a["further_drop_min_percent"] / 100))
+        if cheaper or now - last_at >= timedelta(days=a.get("realert_same_price_days", 7)):
             return True, "deal is back"
-        return False, "deal back but within cooldown"
+        return False, "deal back at a price already alerted"
     # active
     if last_price and price <= last_price * (1 - a["further_drop_min_percent"] / 100):
         if now - last_at >= timedelta(minutes=a["cooldown_further_drop_minutes"]):

@@ -48,6 +48,7 @@
     "further_drop_min_percent": 3,
     "cooldown_further_drop_minutes": 60,
     "cooldown_back_minutes": 360,
+    "realert_same_price_days": 7,
     "max_alerts_per_scan": 15,
     "unseen_scans_before_ended": 2
   },
