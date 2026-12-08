@@ -294,3 +294,20 @@ def test_scan_coverage_columns_exist(tmp_path):
     r = db.last_scans(1)[0]
     assert (r["candidates"], r["candidates_verified"], r["skipped_unchanged"], r["prescreened"], r["deferred"]) == \
         (200, 60, 90, 30, 20)
+
+
+def test_status_shows_last_scan_coverage(tmp_path):
+    import copy
+    from types import SimpleNamespace
+    from config import load_static_config
+    from notifications.commands import CommandHandler
+    db = Database(tmp_path / "t.sqlite3")
+    cfg = copy.deepcopy(load_static_config())
+    cfg["paused"] = False
+    loc = cfg["locations"][0]
+    s = db.start_scan(loc["id"], "test")
+    db.finish_scan(s, status="ok", candidates=45, candidates_verified=38, skipped_unchanged=12, prescreened=160,
+                   deferred=0)
+    app = SimpleNamespace(cfg=lambda: cfg, db=db, progress={}, next_scan_text=lambda: "soon")
+    text = CommandHandler(app).cmd_status([])
+    assert "Candidates 45: verified 38 · unchanged 12 · no genuine drop 160 · deferred 0" in text

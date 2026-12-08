@@ -134,6 +134,10 @@ class CommandHandler:
                              f"promising {s['deals_promising']} · alerts {s['alerts_sent']}"
                              + (f"\n   ⚠️ {esc(s['error'][:160])}" if s["error"] else ""))
             last = self.app.db.last_scans(1, loc["id"])
+            if last and last[0]["candidates"] is not None:
+                s = last[0]
+                lines.append(f"   Candidates {s['candidates']}: verified {s['candidates_verified']} · unchanged "
+                             f"{s['skipped_unchanged']} · no genuine drop {s['prescreened']} · deferred {s['deferred']}")
             if last:
                 ps = self.app.db.platform_status_for_scan(last[0]["id"])
                 if ps:
