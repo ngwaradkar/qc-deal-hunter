@@ -102,3 +102,34 @@ def test_match_rejects_variant_and_brand():
 def test_name_similarity_bounds():
     assert name_similarity("Amul Taaza Milk", "Amul Taaza Milk") == 1.0
     assert name_similarity("", "x") == 0.0
+
+
+# ---------------------------------------------------------------- single-item descriptors (V3)
+@pytest.mark.parametrize("raw,key", [
+    ("65 W", "65W"), ("1 m", "100cm"), ("1.2 m", "120cm"), ("15.5 cm", "15.5cm"), ('55"', "139.7cm"),
+    ("32 inch", "81.28cm"), ("90 x 40 cm", "40x90cm"), ("40 x 90 cm", "40x90cm"),
+])
+def test_descriptor_packs_are_exact_identity(raw, key):
+    p = parse_pack(raw)
+    assert p is not None and p.descriptor and p.key == key
+    assert unit_price(500, p) is None           # a length or wattage is not a quantity to price per unit
+
+
+def test_descriptor_pack_equality():
+    assert packs_equal(parse_pack("1 m"), parse_pack("100 cm"))
+    assert not packs_equal(parse_pack("1 m"), parse_pack("1.5 m"))
+    assert not packs_equal(parse_pack("65 W"), parse_pack("30 W"))
+    assert not packs_equal(parse_pack("90 x 40 cm"), parse_pack("60 x 60 cm"))
+    assert not packs_equal(parse_pack("1 m"), parse_pack("1 pc"))
+
+
+@pytest.mark.parametrize("raw,qty", [("1 set", 1), ("2 Bunch", 2), ("1 Combo", 1), ("Pack of 3", 3),
+                                     ("2 Batteries", 2)])
+def test_counted_items(raw, qty):
+    p = parse_pack(raw)
+    assert p is not None and p.unit == "pc" and p.qty == qty
+
+
+@pytest.mark.parametrize("raw", ["1 m (Type C) 65 W", "2"])
+def test_conflicting_or_bare_descriptors_are_refused(raw):
+    assert parse_pack(raw) is None

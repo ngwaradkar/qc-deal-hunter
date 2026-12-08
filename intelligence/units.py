@@ -21,7 +21,18 @@ _UNIT_FACTORS = {
     "units": ("pc", 1), "n": ("pc", 1), "nos": ("pc", 1), "no": ("pc", 1), "tablets": ("pc", 1), "sheets": ("pc", 1),
     "bags": ("pc", 1), "pods": ("pc", 1), "sachets": ("pc", 1), "rolls": ("pc", 1), "pack": ("pc", 1),
     "packs": ("pc", 1), "dozen": ("pc", 12), "pair": ("pc", 2),
+    "set": ("pc", 1), "sets": ("pc", 1), "bunch": ("pc", 1), "bunches": ("pc", 1), "combo": ("pc", 1),
+    "batteries": ("pc", 1),
 }
+# Single-item descriptors (non-food): an exact identity attribute, never a quantity to price per unit.
+_LEN_CM = {"mm": 0.1, "cm": 1.0, "m": 100.0, "mtr": 100.0, "metre": 100.0, "meter": 100.0, "inch": 2.54,
+           "inches": 2.54, '"': 2.54}
+_LEN_RE = "|".join(sorted((re.escape(u) for u in _LEN_CM), key=len, reverse=True))
+_LEN = re.compile(rf"(\d+(?:\.\d+)?)\s*({_LEN_RE})(?![a-z])", re.I)
+_DIMS = re.compile(rf"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?\s*({_LEN_RE})(?![a-z])",
+                   re.I)
+_WATT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:w|watt|watts)\b", re.I)
+_PACK_OF = re.compile(r"\bpack\s+of\s+(\d+)\b", re.I)
 _UNIT_RE = "|".join(sorted((re.escape(u) for u in _UNIT_FACTORS), key=len, reverse=True))
 _QTY = re.compile(rf"(\d+(?:\.\d+)?)\s*({_UNIT_RE})\b", re.I)
 _MULT_PRE = re.compile(rf"(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*({_UNIT_RE})\b", re.I)
@@ -62,9 +73,17 @@ class Pack:
     approx: bool = False          # variable weight: qty is the midpoint of [lo, hi]
     lo: float | None = None
     hi: float | None = None
+    dims: tuple[float, ...] | None = None   # sorted sizes in cm for "90 x 40 cm"
+
+    @property
+    def descriptor(self) -> bool:
+        """A length, wattage or size that identifies one item (cable, charger, mat)."""
+        return self.unit in ("cm", "W", "dim")
 
     @property
     def key(self) -> str:
+        if self.dims:
+            return "x".join(str(_num(v)) for v in self.dims) + "cm"
         if self.approx:
             return f"{_num(self.lo)}-{_num(self.hi)}{self.unit}"
         return f"{_num(self.qty)}{self.unit}"
@@ -116,9 +135,13 @@ def parse_pack(raw: str | None) -> Pack | None:
         q, u, n = float(m.group(1)), m.group(2).lower(), int(m.group(3))
         base, f = _UNIT_FACTORS[u]
         return Pack(n * q * f, base, n, raw)
+    m = _PACK_OF.search(t)
+    if m and not _QTY.search(t):
+        n = int(m.group(1))
+        return Pack(float(n), "pc", n, raw)
     found = _QTY.findall(t)
     if not found:
-        return None
+        return _descriptor(t, raw)
     # Prefer a weight/volume over a count when both appear ("Pack of 2, 500 g").
     measures = [(float(q), u.lower()) for q, u in found if _UNIT_FACTORS[u.lower()][0] in ("g", "ml")]
     counts = [(float(q), u.lower()) for q, u in found if _UNIT_FACTORS[u.lower()][0] == "pc"]
@@ -133,9 +156,27 @@ def parse_pack(raw: str | None) -> Pack | None:
     return Pack(q * f, base, int(q * f) if q * f == int(q * f) else 1, raw)
 
 
+def _descriptor(t: str, raw: str) -> Pack | None:
+    """One size, length or wattage ("65 W", "1.2 m", "90 x 40 cm"). Two different
+    kinds in one string ("1 m ... 65 W") or a bare number are refused."""
+    dims = _DIMS.search(t)
+    rest = _DIMS.sub(" ", t) if dims else t
+    lens, watts = _LEN.findall(rest), _WATT.findall(rest)
+    if sum(bool(x) for x in (dims, lens, watts)) != 1 or len(lens) > 1 or len(watts) > 1:
+        return None
+    if dims:
+        f = _LEN_CM[dims.group(4).lower()]
+        vals = tuple(sorted(round(float(v) * f, 3) for v in dims.groups()[:3] if v))
+        return Pack(1.0, "dim", 1, raw, dims=vals)
+    if lens:
+        q, u = lens[0]
+        return Pack(round(float(q) * _LEN_CM[u.lower()], 3), "cm", 1, raw)
+    return Pack(float(watts[0]), "W", 1, raw)
+
+
 def unit_price(price: float | None, pack: Pack | None) -> tuple[float, str] | None:
-    """Price per 100 g / 100 ml / 1 pc."""
-    if price is None or pack is None or pack.qty <= 0:
+    """Price per 100 g / 100 ml / 1 pc (none for a single-item descriptor)."""
+    if price is None or pack is None or pack.qty <= 0 or pack.descriptor:
         return None
     if pack.unit in ("g", "ml"):
         return round(price / pack.qty * 100, 2), f"100{pack.unit}"
@@ -145,6 +186,9 @@ def unit_price(price: float | None, pack: Pack | None) -> tuple[float, str] | No
 def packs_equal(a: Pack | None, b: Pack | None, tol: float = 0.01) -> bool:
     if a is None or b is None or a.unit != b.unit or a.approx != b.approx:
         return False
+    if a.dims or b.dims:
+        return bool(a.dims and b.dims and len(a.dims) == len(b.dims)
+                    and all(abs(x - y) <= tol * max(x, y) for x, y in zip(a.dims, b.dims)))
     if a.approx:
         return abs(a.lo - b.lo) <= tol * max(a.lo, b.lo) and abs(a.hi - b.hi) <= tol * max(a.hi, b.hi)
     return abs(a.qty - b.qty) <= tol * max(a.qty, b.qty)

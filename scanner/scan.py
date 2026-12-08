@@ -475,7 +475,9 @@ class LocationScanner:
                                                 p.get("listing_brand"), p["listing_name"], p.get("pack_raw"),
                                                 self.cfg["verification"]["min_name_similarity"]).same
                  or (p.get("qc_path") == c.get("qc_path")
-                     and packs_equal(parse_pack(p.get("pack_raw")), parse_pack(c.get("pack_raw"))))]
+                     and (packs_equal(parse_pack(p.get("pack_raw")), parse_pack(c.get("pack_raw")))
+                          # one QuickCompare product with no pack shown anywhere: the same single item
+                          or (not p.get("pack_raw") and not c.get("pack_raw"))))]
         d = detector.evaluate(c, h, peers, self.cfg, self.enabled, now, True)
         return k, d, h, peers
 

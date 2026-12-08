@@ -186,13 +186,35 @@ def test_back_in_stock_and_deal_back(cfg):
 
 # ---------------------------------------------------------------- deal types
 def mouse(**kw):
-    return obs(name="Wireless Mouse", brand=None, pack_raw="1 pc", card_pack_raw="1 pc",
-               offer_text="Wireless Mouse | 8 min", **kw)
+    return obs(**{"name": "Wireless Mouse", "brand": None, "pack_raw": "1 pc", "card_pack_raw": "1 pc",
+                  "offer_text": "Wireless Mouse | 8 min", **kw})
 
 
 def onion(**kw):
     return obs(name="Onion", brand=None, mrp=71.0, price=9.0, pack_raw="1 kg", card_pack_raw="1 kg",
                offer_text="Onion | 8 min", **kw)
+
+
+def test_no_pack_shown_is_a_single_item_for_non_food(cfg):
+    # Gadgets often show no pack at all; that is one item, not an unverifiable pack (V3, H-4).
+    d = detector.evaluate(mouse(pack_raw=None, card_pack_raw=None, mrp=999.0, price=99.0),
+                          hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
+    assert d.status == "confirmed", d.reasons
+    assert d.metrics.get("pack") == "not shown (single item)"
+
+
+def test_no_pack_shown_still_rejected_for_food(cfg):
+    d = detector.evaluate(obs(pack_raw=None, card_pack_raw=None), hist_with([100] * 4), [], cfg, ENABLED, NOW, True)
+    assert d.status == "rejected" and any("pack size not verifiable" in r for r in d.reasons)
+
+
+def test_descriptor_pack_accepted_and_mismatch_rejected(cfg):
+    ok = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1 m", mrp=999.0, price=99.0),
+                           hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
+    assert ok.status == "confirmed", ok.reasons
+    bad = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1.5 m", mrp=999.0, price=99.0),
+                            hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
+    assert bad.status == "rejected" and any("pack size mismatch" in r for r in bad.reasons)
 
 
 def test_staple_confirmed_at_50(cfg):
