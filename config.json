@@ -49,6 +49,7 @@
     "cooldown_further_drop_minutes": 60,
     "cooldown_back_minutes": 360,
     "realert_same_price_days": 7,
+    "family_window_hours": 24,
     "max_alerts_per_scan": 15,
     "unseen_scans_before_ended": 2
   },
@@ -373,7 +374,12 @@
         "toast",
         "raisin",
         "kismish",
-        "kishmish"
+        "kishmish",
+        "murukku",
+        "chakli",
+        "mixture",
+        "khakhra",
+        "mathri"
       ],
       "exclude": [
         "fryer",

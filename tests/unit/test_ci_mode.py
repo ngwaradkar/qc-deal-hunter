@@ -117,3 +117,32 @@ def test_next_ci_run_follows_the_workflow_cron():
     assert next_ci_run(t(8, 15)) == t(8, 23)
     assert next_ci_run(t(8, 30)) == t(8, 53)
     assert next_ci_run(t(8, 53)) == t(9, 23)
+
+
+def test_one_alert_per_product_family(tmp_path):
+    import copy
+    from scanner.scan import LocationScanner, ScanOutcome
+    db = Database(tmp_path / "t.sqlite3")
+    cfg = copy.deepcopy(config.load_static_config())
+    cfg["paused"] = False
+    loc = {"id": "test_loc", "label": "Sample Tower", "enabled": True}
+    n = _FakeNotifier()
+    sc = LocationScanner(db, cfg, loc, "test", notifier=n)
+    sc.scan_id = db.start_scan(loc["id"], "test")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    group = []
+    for pk, pack, price in (("pk1", "100 g", 19.0), ("pk2", "2 x 100 g", 36.0)):
+        c = {"product_key": pk, "qc_path": f"/p/murukku-{pk}", "name": "Millet Murukku Snacks & Namkeen", "brand": "NOICE",
+             "pack_raw": pack, "platform": "instamart", "mrp": 65.0 * (2 if pk == "pk2" else 1), "price": price,
+             "in_stock": True, "url": f"https://quickcompare.in/p/murukku-{pk}", "source": "product_page",
+             "offer_text": "", "observed_at": now, "listing_name": "NOICE Millet Murukku", "listing_brand": "NOICE",
+             "name_verified": True, "verified_product_page": True, "card_pack_raw": pack, "peers": []}
+        c["observation_id"] = sc.record({k: v for k, v in c.items() if k in
+                                         {"product_key", "qc_path", "name", "brand", "pack_raw", "platform", "mrp",
+                                          "price", "in_stock", "url", "source", "offer_text", "observed_at"}})
+        group.append(c)
+    sc.product_obs.extend(group)
+    sc._alert_now(None, group)
+    assert n.sent == [("Millet Murukku Snacks & Namkeen", "new deal")]
+    sc.detect_and_alert(ScanOutcome(sc.scan_id, loc["id"], "ok"), None)
+    assert len(n.sent) == 1                       # the other pack size is not sent at the end either

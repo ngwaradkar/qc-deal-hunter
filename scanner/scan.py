@@ -493,6 +493,15 @@ class LocationScanner:
                                pack.key if pack else (c.get("pack_raw") or ""))
         if ok and reason == "new deal" and self.db.alert_already_sent(fp):
             ok = False
+        fam = dedup.family(c.get("brand"), c.get("name"))
+        if ok and reason == "new deal":
+            hours = float(self.cfg["alerts"].get("family_window_hours", 24))
+            if any(dedup.same_family(fam, f)
+                   for f in self.db.recent_alert_families(self.loc["id"], iso(now - timedelta(hours=hours)))):
+                # Another colour / pack size of this product was just alerted: count this one as alerted too.
+                self.db.upsert_alert_state(k, last_fingerprint=fp, last_alert_price=c["price"], last_alert_at=iso(),
+                                           state="active", unseen_count=0)
+                return "skipped"
         if not ok:
             if state and state["state"] != "active":
                 self.db.upsert_alert_state(k, state="active", unseen_count=0)
@@ -513,7 +522,7 @@ class LocationScanner:
                          None if not again else (again.get("price"), again.get("mrp"), again.get("in_stock")))
                 return "held"
             c = {**c, "observed_at": iso()}  # verified-at = the re-check time
-        alert_id = self.db.create_alert(fp, k, reason, self.scan_id)
+        alert_id = self.db.create_alert(fp, k, reason, self.scan_id, fam)
         result = self.notifier.send_deal(c, d, h, peers, self.loc, reason)
         self.db.update_alert(alert_id, status=result.status, message_id=result.message_id,
                              sent_at=iso() if result.status == "sent" else None, error=result.error)

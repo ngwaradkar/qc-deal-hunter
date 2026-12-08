@@ -5,7 +5,10 @@ first qualification, a further price drop, return to stock, or a deal that
 comes back after it had ended cheaper than alerted (or a week later)."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
+
+from .matching import full_name, name_similarity
 
 
 def state_key(product_key: str, platform: str, location_id: str) -> str:
@@ -40,3 +43,20 @@ def should_alert(state: dict | None, price: float, now: datetime, cfg: dict) -> 
             return True, "further price drop"
         return False, "further drop within cooldown"
     return False, "already alerted"
+
+
+# Colour words that only tell variants apart ("gold" is left out: Amul Gold is a different milk).
+_COLOURS = ("black", "white", "grey", "gray", "pink", "blue", "red", "green", "silver", "beige", "rose", "purple",
+            "yellow", "orange", "brown", "maroon", "navy", "teal", "midnight", "space")
+_COLOUR_RE = re.compile(r"\b(?:" + "|".join(_COLOURS) + r")\b", re.I)
+
+
+def family(brand: str | None, name: str | None) -> str:
+    """Product name without colour words, for spotting variants of one product
+    (colours, pack sizes) so only one of them is alerted."""
+    text = full_name(brand, name).lower().replace("smart watch", "smartwatch")
+    return re.sub(r"\s+", " ", _COLOUR_RE.sub(" ", text)).strip()
+
+
+def same_family(a: str, b: str) -> bool:
+    return name_similarity(a, b) >= 0.9

@@ -230,3 +230,21 @@ def test_score_matches_deal_score(cfg):
     d = detector.evaluate(obs(), hist_with([100, 110, 105, 100]), [], cfg, ENABLED, NOW, True)
     assert d.status == "confirmed"
     assert d.score == d.metrics["score"] and 40 <= d.score <= 100
+
+
+# ------------------------------------------------- product families (variants)
+@pytest.mark.parametrize("a,b", [
+    (("Fire Boltt", "Orbix 1.39 TFT BT Calling Smart Watch | Black"), ("Fire Boltt", "Orbix 1.39 TFT BT Calling Smart Watch | Gold Pink")),
+    (("Fire Boltt", "Nexus 1.83 TFT BT Calling Smartwatch | Pink"), ("Fire Boltt", "Nexus 1.83 TFT BT Calling Smart Watch | Grey")),
+    (("NOICE", "Millet Murukku (Homestyle Recipe No Palm Oil Snacks & Namkeen)"),
+     ("NOICE", "Millet Murukku (Homestyle Recipe No Palm Oil Snacks & Namkeen)"))])
+def test_same_family(a, b):
+    assert dedup.same_family(dedup.family(*a), dedup.family(*b))
+
+
+@pytest.mark.parametrize("a,b", [
+    (("Amul", "Taaza Toned Milk"), ("Amul", "Gold Full Cream Milk")),
+    (("Daily Good", "Unpolished Toor Dal"), ("Daily Good", "Raisin Afghan | Kismish")),
+    (("Fire Boltt", "Orbix 1.39 TFT BT Calling Smart Watch"), ("boAt", "Airdopes 311 Pro TWS Earbuds"))])
+def test_different_family(a, b):
+    assert not dedup.same_family(dedup.family(*a), dedup.family(*b))

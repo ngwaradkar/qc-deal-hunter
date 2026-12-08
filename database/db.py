@@ -146,6 +146,8 @@ class Database:
             cols = {r[1] for r in c.execute("PRAGMA table_info(scan_categories)")}
             if "best_discount" not in cols:  # databases created before this column existed
                 c.execute("ALTER TABLE scan_categories ADD COLUMN best_discount REAL")
+            if "family" not in {r[1] for r in c.execute("PRAGMA table_info(alerts)")}:
+                c.execute("ALTER TABLE alerts ADD COLUMN family TEXT")  # product name sans variant words
 
     @contextmanager
     def conn(self):
@@ -395,11 +397,19 @@ class Database:
             return c.execute("SELECT 1 FROM alerts WHERE fingerprint=? AND status IN ('sent','uncertain','pending')",
                              (fingerprint,)).fetchone() is not None
 
-    def create_alert(self, fingerprint: str, key: str, reason: str, scan_id: int | None) -> int:
+    def create_alert(self, fingerprint: str, key: str, reason: str, scan_id: int | None,
+                     family: str | None = None) -> int:
         with self.conn() as c:
-            cur = c.execute("INSERT INTO alerts(fingerprint,key,reason,status,scan_id,created_at) VALUES(?,?,?,?,?,?)",
-                            (fingerprint, key, reason, "pending", scan_id, iso()))
+            cur = c.execute("INSERT INTO alerts(fingerprint,key,reason,status,scan_id,created_at,family)"
+                            " VALUES(?,?,?,?,?,?,?)", (fingerprint, key, reason, "pending", scan_id, iso(), family))
             return cur.lastrowid
+
+    def recent_alert_families(self, location_id: str, since: str) -> list[str]:
+        """Product families alerted (or possibly alerted) for a location since `since`."""
+        with self.conn() as c:
+            return [r[0] for r in c.execute(
+                "SELECT DISTINCT family FROM alerts WHERE family IS NOT NULL AND key LIKE ? AND created_at >= ?"
+                " AND status IN ('sent','uncertain','pending')", (f"%|{location_id}", since))]
 
     def update_alert(self, alert_id: int, **f) -> None:
         with self.conn() as c:
