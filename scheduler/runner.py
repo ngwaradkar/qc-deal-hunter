@@ -86,6 +86,13 @@ def next_ci_run(now_utc: datetime) -> datetime:
     return min(t for t in times if t > now_utc)
 
 
+def chain_wait_seconds(started_utc: datetime, now_utc: datetime, interval_minutes: int = 30) -> int:
+    """Seconds a finished GitHub run waits before starting the next one: runs start
+    `interval_minutes` apart, or at once when this run took longer than that (waiting
+    for the next fixed :23/:53 slot would leave locations unscanned for up to 30 min)."""
+    return max(0, int((started_utc + timedelta(minutes=interval_minutes) - now_utc).total_seconds()))
+
+
 class App:
     def __init__(self, mode: str = "service"):
         ensure_dirs()

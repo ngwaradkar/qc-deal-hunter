@@ -146,3 +146,12 @@ def test_one_alert_per_product_family(tmp_path):
     assert n.sent == [("Millet Murukku Snacks & Namkeen", "new deal")]
     sc.detect_and_alert(ScanOutcome(sc.scan_id, loc["id"], "ok"), None)
     assert len(n.sent) == 1                       # the other pack size is not sent at the end either
+
+
+def test_next_chained_scan_starts_30_min_after_this_one_started():
+    from datetime import datetime, timedelta, timezone
+    from scheduler.runner import chain_wait_seconds
+    start = datetime(2026, 12, 8, 10, 53, 26, tzinfo=timezone.utc)
+    assert chain_wait_seconds(start, start + timedelta(minutes=20)) == 600       # short scan: keep 30-min spacing
+    assert chain_wait_seconds(start, start + timedelta(minutes=30, seconds=23)) == 0   # ran past: start now
+    assert chain_wait_seconds(start, start + timedelta(minutes=45)) == 0
