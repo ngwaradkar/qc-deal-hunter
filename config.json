@@ -247,7 +247,27 @@
         "feeding bottle",
         "water bottle",
         "chicken",
-        "tikka"
+        "tikka",
+        "fryer",
+        "pan",
+        "pans",
+        "saucepan",
+        "kadai",
+        "kadhai",
+        "tawa",
+        "cookware",
+        "whisk",
+        "tea light",
+        "less oil",
+        "appliance",
+        "stainless steel",
+        "induction",
+        "electric",
+        "battery",
+        "watt",
+        "usb",
+        "rusk",
+        "toast"
       ],
       "name_only": true
     },
@@ -347,9 +367,36 @@
         "paste",
         "polo",
         "mints",
-        "vinegar"
+        "vinegar",
+        "rusk",
+        "toast",
+        "raisin",
+        "kismish",
+        "kishmish"
       ],
-      "exclude": []
+      "exclude": [
+        "fryer",
+        "pan",
+        "pans",
+        "saucepan",
+        "kadai",
+        "kadhai",
+        "tawa",
+        "cookware",
+        "kettle",
+        "cooker",
+        "frother",
+        "whisk",
+        "tea light",
+        "less oil",
+        "appliance",
+        "stainless steel",
+        "induction",
+        "electric",
+        "battery",
+        "watt",
+        "usb"
+      ]
     },
     {
       "id": "fresh",
@@ -467,14 +514,35 @@
         "water",
         "polo",
         "vinegar",
-        "candy"
+        "candy",
+        "fryer",
+        "pan",
+        "pans",
+        "saucepan",
+        "kadai",
+        "kadhai",
+        "tawa",
+        "cookware",
+        "kettle",
+        "cooker",
+        "frother",
+        "whisk",
+        "tea light",
+        "less oil",
+        "appliance",
+        "stainless steel",
+        "induction",
+        "electric",
+        "battery",
+        "watt"
       ]
     },
     {
       "id": "other",
       "label": "Electronics & other",
       "hot": 85,
-      "steal": 90
+      "steal": 90,
+      "min_below_usual": 30
     }
   ]
 }

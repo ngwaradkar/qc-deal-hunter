@@ -94,3 +94,25 @@ def test_search_term_never_makes_a_staple(cfg):
     ("Amul Butter", "staple"), ("Fortune Rice Bran Oil", "staple"), ("Rice Flakes (Poha)", "staple")])
 def test_brand_and_product_form_words(cfg, name, exp):
     assert kind(cfg, name) == exp
+
+
+# Names from the 2026-12-07/08 alert review.
+@pytest.mark.parametrize("name,exp", [
+    ("Kent Classic Hot Air Fryer 4L 1300 W | 80% Less Oil | Instant Electric", "other"),
+    ("Instant Brands Instant Pot Air Fryer, Vortex 6 Litre, Uses 95 % Less Oil 1500W", "other"),
+    ("Quace Battery Tea Light | Pack of 3", "other"),
+    ("Jensons Stainless Steel Tea & Milk Pan 1.1L | Heavy Gauge | Induction", "other"),
+    ("Prestlee Stainless Steel Sauce Pan (16.5 cm, 1.1 L, Gas Compatible Only)", "other"),
+    ("HASHWOW Powerful Milk Frother, Battery Operated, Stainless Steel Whisk", "other"),
+    ("The Health Factory Zero Maida Rusk - Classic Milk", "packaged"),
+    ("Daily Good Raisin Afghan | Kismish", "packaged"),
+    ("Daily Good Unpolished Toor | Tur | Arhar Dal", "staple"),
+    ("Elina Long Grain Rice", "staple"),
+    ("Rajdhani Mota Poha", "staple"),
+    ("NOICE Millet Murukku (Homestyle Recipe No Palm Oil Snacks & Namkeen)", "packaged")])
+def test_review_names(cfg, name, exp):
+    assert kind(cfg, name) == exp
+
+
+def test_other_needs_genuine_drop(cfg):
+    assert by_id(cfg, "other").min_below_usual == 30
