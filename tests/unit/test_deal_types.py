@@ -32,6 +32,26 @@ def test_classify_exclusions(cfg, name):
     assert kind(cfg, name) != "staple"
 
 
+def _labels():
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "fixtures" / "classification_labels.json"
+    return json.loads(p.read_text(encoding="utf-8"))["labels"]
+
+
+@pytest.mark.parametrize("name,context,expected", _labels())
+def test_classify_reviewed_real_listings(cfg, name, context, expected):
+    """Hand-labelled real listing names from production scans (V3 audit)."""
+    assert kind(cfg, name, context) == expected
+
+
+def test_non_food_words_apply_to_every_food_type(cfg):
+    # One shared list: a gadget word keeps any food word from choosing a food type.
+    for name in ("Mint Green Wireless Earbuds", "Orange Smartwatch", "Rice Cooker", "Masala Grinder Mixer",
+                 "Instant Water Geyser", "Vegetable Chopper"):
+        assert kind(cfg, name) == "other", name
+
+
 def test_classify_fresh_packaged_other(cfg):
     assert kind(cfg, "Onion") == "fresh"
     assert kind(cfg, "Coriander Leaves") == "fresh"

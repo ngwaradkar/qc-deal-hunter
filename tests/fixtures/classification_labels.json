@@ -1,0 +1,605 @@
+{
+  "_about": "Real QuickCompare listing names (brand + name, category or search term) seen at 50%+ off MRP in production scans on 7-8 Dec 2026, with the product type a person assigns. Reviewed by hand during the V3 audit. Expected: staple | packaged | fresh | other.",
+  "labels": [
+    [
+      "Society Tea",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "Society Elaichi Adrak Flavoured Tea - Goodness Of Nature For Your Wealth",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "bb Royal Singara Flour",
+      "Atta",
+      "staple"
+    ],
+    [
+      "bb Royal Rajgira Flour",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "NOICE Buttery Milk Bread (Freshly made)",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "NOICE Fresh Creamy Curd (Traditionally Set Using Farm-Fresh Milk)",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "Daily Good Unpolished Toor | Tur | Arhar Dal",
+      "Toor Dal",
+      "staple"
+    ],
+    [
+      "NOICE 5 Seed Multigrain Bread (Zero Maida)",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "Elina Long Grain Rice",
+      "Rice",
+      "staple"
+    ],
+    [
+      "Rajdhani Mota Poha",
+      "Price drops",
+      "staple"
+    ],
+    [
+      "Del Monte Extra Virgin Olive Oil",
+      "Cooking Oil",
+      "staple"
+    ],
+    [
+      "Jivo Groundnut Oil 1 Litre | Contains Mufa And Pufa",
+      "Cooking Oil",
+      "staple"
+    ],
+    [
+      "Supreme Harvest Jowar Flour",
+      "Atta",
+      "staple"
+    ],
+    [
+      "Flipkart Supermart Lemon Green Tea Bags Box",
+      "Tea",
+      "staple"
+    ],
+    [
+      "Whole Farm Premium Moong (Sabut) Green",
+      "dal",
+      "staple"
+    ],
+    [
+      "Value Daimond Mishri White Sugar",
+      "sugar",
+      "staple"
+    ],
+    [
+      "Yoga Bar Rolled Oats",
+      "oats",
+      "staple"
+    ],
+    [
+      "FarmSe A2 GIR Cow Ghee | Bilona- Style Traditionally Churned",
+      "Ghee",
+      "staple"
+    ],
+    [
+      "Colombian Brew Coffee Pure Instant Coffee Strong",
+      "Coffee",
+      "staple"
+    ],
+    [
+      "bb Popular Toor/Arhar Dal",
+      "Toor Dal",
+      "staple"
+    ],
+    [
+      "Wagh Bakri Tulsi Green Tea (Pack Of 25)",
+      "Tea",
+      "staple"
+    ],
+    [
+      "Whole Farm Indrayani Rice",
+      "Rice",
+      "staple"
+    ],
+    [
+      "Amul Taaza Milk",
+      "Milk",
+      "staple"
+    ],
+    [
+      "Tata Coffee Classic Instant Coffee, Chicory Mix With Strong Taste & Rich Aroma",
+      "Coffee",
+      "staple"
+    ],
+    [
+      "Supreme Harvest Watana Green Whole",
+      "Toor Dal",
+      "staple"
+    ],
+    [
+      "Daadi's Motichoor Ghee Laddoo, Pure",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Early Foods No Refined Sugar",
+      "baby food",
+      "packaged"
+    ],
+    [
+      "Let's Try Butter Muruku",
+      "Snacks",
+      "packaged"
+    ],
+    [
+      "Zandu Dantveer, Ayurvedic toothpaste with Irimedadi oil ,Fights 9 dental problems",
+      "toothpaste",
+      "packaged"
+    ],
+    [
+      "Healthy Master Beetroot Chips Light And Crispy No Palm Oil",
+      "Snacks",
+      "packaged"
+    ],
+    [
+      "Fiama Moisturizing Bar Japanese Hokkaido Milk & Goji Berry Non-Sticky Moisturization",
+      "soap",
+      "packaged"
+    ],
+    [
+      "Bombay Shaving Company Skin Coffee Facewash",
+      "face wash",
+      "packaged"
+    ],
+    [
+      "Bagrry's No Added Sugar Muesli with Fruit",
+      "oats",
+      "packaged"
+    ],
+    [
+      "Let's Try Nendran Banana Chips - Made With Rock Salt",
+      "Bananas",
+      "packaged"
+    ],
+    [
+      "Yu Zero Sugar Hot & Sweet Tomato Ketchup (Mild Spice)",
+      "Tomato",
+      "packaged"
+    ],
+    [
+      "Kellogg's Millet Muesli|Power Breakfast| No Maida |No Palm Oil Pouch",
+      "oats",
+      "packaged"
+    ],
+    [
+      "NOICE Millet Murukku (Homestyle Recipe No Palm Oil Snacks & Namkeen)",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Daily Good Raisin Afghan | Kismish",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Supreme Harvest Indian Raisins",
+      "dry fruits",
+      "packaged"
+    ],
+    [
+      "Happilo Anand Dry Fruits Gift Pack",
+      "dry fruits",
+      "packaged"
+    ],
+    [
+      "Panchmeva Dry Fruit Mix",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Daily Good Till | Sesame | Nylon White",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Supreme Harvest Roasted chana with Skin",
+      "dal",
+      "packaged"
+    ],
+    [
+      "Let's Try Roasted Chana",
+      "Snacks",
+      "packaged"
+    ],
+    [
+      "Yippee Gochujang Noodles",
+      "noodles",
+      "packaged"
+    ],
+    [
+      "UNIBIC Choco Chip Cookies Biscuit",
+      "biscuits",
+      "packaged"
+    ],
+    [
+      "Britannia The Laughing Cow Cheese Slices",
+      "cheese",
+      "packaged"
+    ],
+    [
+      "Ariel Complete Detergent Powder",
+      "Detergent",
+      "packaged"
+    ],
+    [
+      "Koparo Clean Dishwash Liquid - Natural & Tough on Grease",
+      "dishwash",
+      "packaged"
+    ],
+    [
+      "Nimyle Herbal Floor Cleaner",
+      "floor cleaner",
+      "packaged"
+    ],
+    [
+      "Dabur Red Gel Toothpaste for effective Oral Care",
+      "toothpaste",
+      "packaged"
+    ],
+    [
+      "Dove Hair Fall Rescue Shampoo",
+      "Shampoo",
+      "packaged"
+    ],
+    [
+      "Little Angel Easy Dry Pant Diapers - M",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "The Health Factory Zero Maida Rusk - Classic Milk",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Haldiram's Classic Salted Potato Chips",
+      "chips",
+      "packaged"
+    ],
+    [
+      "Wonderland Foods Arabian Dates (Laal Khajur)",
+      "dry fruits",
+      "packaged"
+    ],
+    [
+      "Dabur Real Pink Guava Fruit Drink",
+      "juice",
+      "packaged"
+    ],
+    [
+      "Real Fruit Power Pink Guava Nectar",
+      "juice",
+      "packaged"
+    ],
+    [
+      "Yu Natural Coconut Water",
+      "juice",
+      "packaged"
+    ],
+    [
+      "Pintola High Protein Chocolate Oats",
+      "oats",
+      "packaged"
+    ],
+    [
+      "Tree Secrets Luxury Ayurvedic Soap - Lavender & Chamomile",
+      "soap",
+      "packaged"
+    ],
+    [
+      "Pomegranate 550-650g",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Unbranded Amaranth Red Leaves (Choulai Saag) - Cleaned, without roots",
+      "leafy vegetables",
+      "fresh"
+    ],
+    [
+      "Robusta Baby Banana",
+      "Bananas",
+      "fresh"
+    ],
+    [
+      "Unbranded Bitter Gourd",
+      "Vegetables",
+      "fresh"
+    ],
+    [
+      "Bloom by Zepto Bloom Mint Leaves",
+      "leafy vegetables",
+      "fresh"
+    ],
+    [
+      "Exotic Picks Cherry Tomato",
+      "Tomato",
+      "fresh"
+    ],
+    [
+      "Unbranded Curry Leaves - Cleaned, without roots",
+      "leafy vegetables",
+      "fresh"
+    ],
+    [
+      "Fruits Custard Apple Semi Ripe",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Chilean Green Kiwi",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Fruits and Vegetables Kinnaur Apple Large (Safarchand)",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Longan Litchi",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Exotic Picks Plum Imported",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Unbranded Muskmelon",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Organic Picks Organically Grown Sweet Potato",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Exotic Picks Lettuce Lollo Rosso",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Coriander Leaves",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Yellow Zucchini",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Strawberry (Mahabaleshwar)",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Mosambi",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Fruits and Vegetables Mahabaleshwar Mulberry",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Fruits Gooseberry (Amla)",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Water Chestnut (Singhara)",
+      "Price drops",
+      "fresh"
+    ],
+    [
+      "Fruits Sapota (Chikoo)",
+      "fruits",
+      "fresh"
+    ],
+    [
+      "Unbranded Passion Fruit",
+      "Bananas",
+      "fresh"
+    ],
+    [
+      "Noise Buds F1 50H Playtime 4 Mic ENC 11mm Driver Low latency Headphones | Mint Green",
+      "earphones",
+      "other"
+    ],
+    [
+      "Ant Esports Cherry Storm Keyboard & Gaming Mouse Pad (Orange, White)",
+      "keyboard",
+      "other"
+    ],
+    [
+      "GOBOULT Mustang Stallion Turbo Orange Functional Rotation Ring Action Bezel",
+      "smartwatch",
+      "other"
+    ],
+    [
+      "Agaro Grand 2- in 1 Egg Boiler And Poacher,Boil upto 8 Eggs, Poach 4 Eggs, Steamer",
+      "air fryer",
+      "other"
+    ],
+    [
+      "Klasse Vegetable Knife - 23.6 cm, Assorted Colour, For Cutting & Chopping",
+      "Price drops",
+      "other"
+    ],
+    [
+      "Clazkit 3 in 1 Dishwashing and Handwash Liquid Soap Dispenser",
+      "kitchen",
+      "other"
+    ],
+    [
+      "HomeBasic 4-in-1 Cordless Vacuum Cleaner & Blower for Car Home Sofa Office(7 Attachments)",
+      "home appliances",
+      "other"
+    ],
+    [
+      "Voltas 5 L Instant Water Geyser (Voltas INSTA PLUS 5L, White & Navy Blue)",
+      "home appliances",
+      "other"
+    ],
+    [
+      "Gizga Essentials Gizga 3-in-1 Laptop Cleaning Kit for Mobile Keyboard Screen Cleaner",
+      "keyboard",
+      "other"
+    ],
+    [
+      "truTRTL Nutri Insta Mixer Grinder | Smoothie Maker, Masala & Chutney Grinder, 2 Jars",
+      "mixer grinder",
+      "other"
+    ],
+    [
+      "Joyo Plastic Knit Masala Box Shrink Wrap (Grey)",
+      "kitchen",
+      "other"
+    ],
+    [
+      "Agaro Regal Handheld Vacuum Cleaner",
+      "home appliances",
+      "other"
+    ],
+    [
+      "Portronics Swipe 2 Screen Cleaner & Duster - Blue",
+      "keyboard",
+      "other"
+    ],
+    [
+      "Ambrane Wireless 2 in 1 Car Vacuum Cleaner & Air Blower",
+      "home appliances",
+      "other"
+    ],
+    [
+      "Ant AEKS100 Kitchen Food Weighing Scale (Up to 10kg, 2 AAA Batteries Included)",
+      "mixer grinder",
+      "other"
+    ],
+    [
+      "HomeBasic Hand Mixer 260W Cake Baking Kitchen Egg Whisker",
+      "mixer grinder",
+      "other"
+    ],
+    [
+      "Fackelmann Natural Bamboo Chopping Board - 33 cm",
+      "Price drops",
+      "other"
+    ],
+    [
+      "Lifelong LLECM18 1L Yogurt & Curd Maker - Wine",
+      "home appliances",
+      "other"
+    ],
+    [
+      "Zunvolt Induction Cooktop (2000 W)",
+      "induction",
+      "other"
+    ],
+    [
+      "Itsy Bitsy Handmade Flowers Fairy Garden Pearl Butterflies Approx 2 & 2.7cm",
+      "butter",
+      "other"
+    ],
+    [
+      "Bestor Lightning Cable 3 A 1.2 m USB to Lightning Cable 27W Fast Charger",
+      "cable",
+      "other"
+    ],
+    [
+      "Boat Lunar Discovery Smart Watch - Active Black",
+      "smartwatch",
+      "other"
+    ],
+    [
+      "Electric Milk Frother",
+      null,
+      "other"
+    ],
+    [
+      "Pigeon Rice Cooker 1.8 L",
+      null,
+      "other"
+    ],
+    [
+      "Borosil Oil Dispenser 500 ml",
+      null,
+      "other"
+    ],
+    [
+      "Electric Tea Kettle 1.5 L",
+      null,
+      "other"
+    ],
+    [
+      "Tea Coaster Set",
+      null,
+      "other"
+    ],
+    [
+      "Parachute Coconut Hair Oil",
+      null,
+      "other"
+    ],
+    [
+      "Snacky Kiwi",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Bazana Handpicked Afghan Anjeer | Premium Dry Figs",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "bb Popular Anjeer/Figs",
+      "dry fruits",
+      "packaged"
+    ],
+    [
+      "Lifelong 1300 W Steam Iron - Non-stick Soleplate, Peach & White, LLSI13",
+      "iron",
+      "other"
+    ],
+    [
+      "Kellogg's Kellogg’s Multigrain plus Corn Flakes 450g| Power Breakfast |6 Vitamins |Hi",
+      "iron",
+      "packaged"
+    ],
+    [
+      "Fackelmann Swift Vegetable Chopper - Large, 12.5 cm",
+      "Price drops",
+      "other"
+    ],
+    [
+      "Portronics Wireless Keyboard & Mouse Combo(Black Orange)",
+      "keyboard",
+      "other"
+    ]
+  ]
+}

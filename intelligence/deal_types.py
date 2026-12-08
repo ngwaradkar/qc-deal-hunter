@@ -29,11 +29,14 @@ class DealType:
 
 
 def load_types(cfg: dict) -> list[DealType]:
+    # Gadget, appliance and tool words (config `non_food_words`) keep every food
+    # type from matching ("Rice Cooker", "Mint Green Earbuds"); one shared list.
+    non_food = tuple(cfg.get("non_food_words", ()))
     out = []
     for e in cfg.get("deal_types", []):
         if e["id"] == "other":
             continue
-        out.append(_make(e, float(e["good"])))
+        out.append(_make({**e, "exclude": tuple(e.get("exclude", ())) + non_food}, float(e["good"])))
     other = next((e for e in cfg.get("deal_types", []) if e["id"] == "other"),
                  {"id": "other", "label": "Other", "hot": 85, "steal": 90})
     out.append(_make(other, float(cfg["threshold_percent"])))
