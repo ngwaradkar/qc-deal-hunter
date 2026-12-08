@@ -64,7 +64,8 @@ class LocationScanner:
         self.keys_seen: set[str] = set()
         self.cat_ok = self.cat_failed = 0
         # Verification coverage of candidates (listings at/above their type's level), stored per scan.
-        self.cov = {"candidates": 0, "candidates_verified": 0, "skipped_unchanged": 0, "prescreened": 0, "deferred": 0}
+        self.cov = {"candidates": 0, "candidates_verified": 0, "skipped_unchanged": 0, "prescreened": 0, "deferred": 0,
+                    "not_found": 0}
         # Alert-state keys of deals not re-opened because their listing was unchanged since a recent check.
         self.unchanged_states: set[str] = set()
 
@@ -203,6 +204,7 @@ class LocationScanner:
                 hit = next((x for x in current if x["name"] == c["name"] and x["platform"] == c["platform"]), None)
                 if not hit:
                     log.info("deal card %r no longer listed", c["name"])
+                    self.cov["not_found"] += 1
                     continue
                 s.throttle()
                 s.page.locator(f'[data-qcdh-card="{hit["card_idx"]}"]').click()
@@ -285,24 +287,40 @@ class LocationScanner:
         return cands
 
     def open_group(self, s, cat: dict, r: dict) -> bool:
+        """Reopen the category list and click the listing's group. QuickCompare lists
+        differ between loads, so a listing read earlier can be absent: the search stops
+        once two scroll rounds show no new listings (the list has ended), the same rule
+        the list reader uses, and the miss is counted and logged."""
         page = s.goto(cat["path"], settle_ms=2000)
         page.wait_for_selector(ROWS, timeout=20000)
-        for _ in range(25):
-            found = page.evaluate(
+        heads: set[str] = set()
+        stale = rounds = 0
+        while stale < 2 and rounds < 25:
+            rounds += 1
+            res = page.evaluate(
                 """([brand, name]) => { const rows=[...document.querySelectorAll('div[role=button][aria-label*="₹"]')];
+                  const heads=[];
                   for (const r of rows) { const g=r.parentElement.parentElement; const h=g.firstElementChild;
                     const t=[...h.children].map(x=>x.textContent.trim());
                     const n = t.length>1 ? t[1] : t[0]; const b = t.length>1 ? t[0] : null;
-                    if (n===name && (brand===null || b===brand)) { h.setAttribute('data-qcdh-open-group','1'); return true; } }
-                  return false; }""", [r.get("brand"), r["name"]])
-            if found:
+                    heads.push((b||'')+'|'+n);
+                    if (n===name && (brand===null || b===brand)) { h.setAttribute('data-qcdh-open-group','1');
+                      return {found: true, heads}; } }
+                  return {found: false, heads}; }""", [r.get("brand"), r["name"]])
+            if res["found"]:
                 s.throttle()
                 # JS click: the virtualised list can re-render between locate and click.
                 page.evaluate("() => document.querySelector('[data-qcdh-open-group]').click()")
                 page.wait_for_url("**/p/**", timeout=20000)
                 return True
+            before = len(heads)
+            heads.update(res["heads"])
+            stale = stale + 1 if len(heads) == before else 0
             page.mouse.wheel(0, 2200)
             page.wait_for_timeout(1200)
+        self.cov["not_found"] += 1
+        log.info("[%s] %r not in the reloaded %s list (%d listings over %d rounds)",
+                 self.loc["id"], r["name"][:60], cat.get("name"), len(heads), rounds)
         return False
 
     def scan_categories(self, s, home_page) -> None:

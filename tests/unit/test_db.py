@@ -290,10 +290,10 @@ def test_scan_coverage_columns_exist(tmp_path):
     db = Database(tmp_path / "t.sqlite3")
     s = db.start_scan("loc", "test")
     db.finish_scan(s, status="ok", candidates=200, candidates_verified=60, skipped_unchanged=90, prescreened=30,
-                   deferred=20)
+                   deferred=20, not_found=7)
     r = db.last_scans(1)[0]
-    assert (r["candidates"], r["candidates_verified"], r["skipped_unchanged"], r["prescreened"], r["deferred"]) == \
-        (200, 60, 90, 30, 20)
+    assert (r["candidates"], r["candidates_verified"], r["skipped_unchanged"], r["prescreened"], r["deferred"],
+            r["not_found"]) == (200, 60, 90, 30, 20, 7)
 
 
 def test_status_shows_last_scan_coverage(tmp_path):
@@ -307,10 +307,10 @@ def test_status_shows_last_scan_coverage(tmp_path):
     loc = cfg["locations"][0]
     s = db.start_scan(loc["id"], "test")
     db.finish_scan(s, status="ok", candidates=45, candidates_verified=38, skipped_unchanged=12, prescreened=160,
-                   deferred=0)
+                   deferred=0, not_found=3)
     app = SimpleNamespace(cfg=lambda: cfg, db=db, progress={}, next_scan_text=lambda: "soon")
     text = CommandHandler(app).cmd_status([])
-    assert "Candidates 45: verified 38 · unchanged 12 · no genuine drop 160 · deferred 0" in text
+    assert "Candidates 45: verified 38 · unchanged 12 · no genuine drop 160 · deferred 0 · not found in list 3" in text
 
 
 def test_listing_whose_key_equals_its_page_key_can_be_skipped(tmp_path):

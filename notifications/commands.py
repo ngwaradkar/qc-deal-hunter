@@ -137,7 +137,8 @@ class CommandHandler:
             if last and last[0]["candidates"] is not None:
                 s = last[0]
                 lines.append(f"   Candidates {s['candidates']}: verified {s['candidates_verified']} · unchanged "
-                             f"{s['skipped_unchanged']} · no genuine drop {s['prescreened']} · deferred {s['deferred']}")
+                             f"{s['skipped_unchanged']} · no genuine drop {s['prescreened']} · deferred {s['deferred']}"
+                             + (f" · not found in list {s['not_found']}" if s["not_found"] else ""))
             if last:
                 ps = self.app.db.platform_status_for_scan(last[0]["id"])
                 if ps:

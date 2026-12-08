@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 
 # Candidates at/above their type's level, and what happened to them (NULL = scan predates V3).
-SCAN_COVERAGE_COLUMNS = ("candidates", "candidates_verified", "skipped_unchanged", "prescreened", "deferred")
+SCAN_COVERAGE_COLUMNS = ("candidates", "candidates_verified", "skipped_unchanged", "prescreened", "deferred", "not_found")
 
 
 def utcnow() -> datetime:
