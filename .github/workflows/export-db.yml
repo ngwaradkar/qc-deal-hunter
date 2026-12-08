@@ -1,0 +1,31 @@
+# Owner-only export of the deal database for offline review. The file is
+# encrypted with the QCDH_EXPORT_KEY secret before upload (artifacts of a public
+# repository can be downloaded by others) and expires after one day.
+name: Export deal database (encrypted)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restore deal history
+        uses: actions/cache/restore@v4
+        with:
+          path: data/deal_hunter.sqlite3
+          key: qcdh-db-export-${{ github.run_id }}
+          restore-keys: qcdh-db-
+      - name: Encrypt
+        env:
+          KEY: ${{ secrets.QCDH_EXPORT_KEY }}
+        run: |
+          test -n "$KEY" && test -s data/deal_hunter.sqlite3
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:KEY -in data/deal_hunter.sqlite3 -out db.enc
+          rm data/deal_hunter.sqlite3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-encrypted
+          path: db.enc
+          retention-days: 1
