@@ -16,7 +16,8 @@ DATA_DIR = BASE_DIR / "data"
 LOG_DIR = BASE_DIR / "logs"
 PROFILE_DIR = DATA_DIR / "profiles"
 EVIDENCE_DIR = DATA_DIR / "evidence"
-DB_PATH = DATA_DIR / "deal_hunter.sqlite3"
+# QCDH_DB_PATH points a run at another database (a copy for dry runs and tests).
+DB_PATH = Path(os.getenv("QCDH_DB_PATH") or DATA_DIR / "deal_hunter.sqlite3")
 CONFIG_PATH = BASE_DIR / "config.json"
 # Real delivery locations are personal data: kept out of git in locations.json
 # (or, on GitHub Actions, in the QCDH_LOCATIONS secret). config.json only has an example.
