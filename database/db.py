@@ -119,11 +119,29 @@ CREATE TABLE IF NOT EXISTS alerts (
   sent_at TEXT,
   error TEXT
 );
+CREATE TABLE IF NOT EXISTS listing_links (
+  location_id TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  listing_key TEXT NOT NULL,           -- key of a category row / deals card (its own name and pack)
+  page_key TEXT NOT NULL,              -- key of the same listing on its QuickCompare product page
+  qc_path TEXT,
+  verified_price REAL,                 -- last product-page verification of this listing
+  verified_mrp REAL,
+  verified_in_stock INTEGER,
+  verified_at TEXT,
+  decision TEXT,                       -- below | rejected | promising | handled | pending
+  PRIMARY KEY (location_id, platform, listing_key)
+);
+CREATE INDEX IF NOT EXISTS ix_links_page ON listing_links(location_id, platform, page_key);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
 """
+
+
+# Candidates at/above their type's level, and what happened to them (NULL = scan predates V3).
+SCAN_COVERAGE_COLUMNS = ("candidates", "candidates_verified", "skipped_unchanged", "prescreened", "deferred")
 
 
 def utcnow() -> datetime:
@@ -148,6 +166,10 @@ class Database:
                 c.execute("ALTER TABLE scan_categories ADD COLUMN best_discount REAL")
             if "family" not in {r[1] for r in c.execute("PRAGMA table_info(alerts)")}:
                 c.execute("ALTER TABLE alerts ADD COLUMN family TEXT")  # product name sans variant words
+            scols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
+            for col in SCAN_COVERAGE_COLUMNS:  # verification coverage, added in V3
+                if col not in scols:
+                    c.execute(f"ALTER TABLE scans ADD COLUMN {col} INTEGER")
 
     @contextmanager
     def conn(self):
@@ -298,13 +320,49 @@ class Database:
                             [vals.get(k) for k in cols])
             return cur.lastrowid
 
-    def history(self, location_id: str, platform: str, product_key: str, before_scan_id: int,
+    # ---------- listing <-> product page identity ----------
+    def link_listing(self, location_id: str, platform: str, listing_key: str, page_key: str, qc_path: str) -> None:
+        """Record that a category row / deals card is this product page's listing (same platform and pack)."""
+        if listing_key == page_key:
+            return
+        with self.conn() as c:
+            c.execute("INSERT INTO listing_links(location_id,platform,listing_key,page_key,qc_path) VALUES(?,?,?,?,?)"
+                      " ON CONFLICT(location_id,platform,listing_key) DO UPDATE SET page_key=excluded.page_key,"
+                      " qc_path=excluded.qc_path", (location_id, platform, listing_key, page_key, qc_path))
+
+    def record_verification(self, location_id: str, platform: str, page_key: str, *, price, mrp, in_stock,
+                            decision: str, at: str | None = None) -> None:
+        """Snapshot of the latest product-page verification on every listing linked to `page_key`."""
+        with self.conn() as c:
+            c.execute("UPDATE listing_links SET verified_price=?, verified_mrp=?, verified_in_stock=?, verified_at=?,"
+                      " decision=? WHERE location_id=? AND platform=? AND page_key=?",
+                      (price, mrp, None if in_stock is None else int(bool(in_stock)), at or iso(), decision,
+                       location_id, platform, page_key))
+
+    def get_link(self, location_id: str, platform: str, listing_key: str):
+        with self.conn() as c:
+            return c.execute("SELECT * FROM listing_links WHERE location_id=? AND platform=? AND listing_key=?",
+                             (location_id, platform, listing_key)).fetchone()
+
+    def identity_keys(self, location_id: str, platform: str, key: str) -> list[str]:
+        """`key` plus every key known to name the same listing (its product page and the rows linked to it)."""
+        with self.conn() as c:
+            pages = {r[0] for r in c.execute("SELECT page_key FROM listing_links WHERE location_id=? AND platform=?"
+                                             " AND listing_key=?", (location_id, platform, key))} | {key}
+            marks = ",".join("?" * len(pages))
+            rows = c.execute(f"SELECT listing_key FROM listing_links WHERE location_id=? AND platform=?"
+                             f" AND page_key IN ({marks})", (location_id, platform, *pages)).fetchall()
+        return sorted(pages | {r[0] for r in rows})
+
+    def history(self, location_id: str, platform: str, product_key: str | list[str], before_scan_id: int,
                 since: str | None = None) -> list[sqlite3.Row]:
         """Prior observations (excluding the current scan) - one per scan, the
-        most authoritative source wins (product page > category > card)."""
-        q = ("SELECT * FROM observations WHERE location_id=? AND platform=? AND product_key=? AND scan_id<? "
-             "AND price IS NOT NULL")
-        args: list = [location_id, platform, product_key, before_scan_id]
+        most authoritative source wins (product page > category > card).
+        `product_key` may be a list of keys naming the same listing (`identity_keys`)."""
+        keys = [product_key] if isinstance(product_key, str) else list(product_key)
+        q = (f"SELECT * FROM observations WHERE location_id=? AND platform=? AND product_key IN"
+             f" ({','.join('?' * len(keys))}) AND scan_id<? AND price IS NOT NULL")
+        args: list = [location_id, platform, *keys, before_scan_id]
         if since:
             q += " AND observed_at>=?"
             args.append(since)
@@ -380,7 +438,9 @@ class Database:
 
     def all_alert_states(self, location_id: str) -> list[sqlite3.Row]:
         with self.conn() as c:
-            return c.execute("SELECT * FROM alert_state WHERE key LIKE ?", (f"%|{location_id}",)).fetchall()
+            suffix = f"|{location_id}"  # exact suffix: '_' in an id must not act as a LIKE wildcard
+            return c.execute("SELECT * FROM alert_state WHERE substr(key, -?) = ?",
+                             (len(suffix), suffix)).fetchall()
 
     def upsert_alert_state(self, key: str, **f) -> None:
         f["updated_at"] = iso()
@@ -408,8 +468,8 @@ class Database:
         """Product families alerted (or possibly alerted) for a location since `since`."""
         with self.conn() as c:
             return [r[0] for r in c.execute(
-                "SELECT DISTINCT family FROM alerts WHERE family IS NOT NULL AND key LIKE ? AND created_at >= ?"
-                " AND status IN ('sent','uncertain','pending')", (f"%|{location_id}", since))]
+                "SELECT DISTINCT family FROM alerts WHERE family IS NOT NULL AND substr(key, -?) = ? AND created_at >= ?"
+                " AND status IN ('sent','uncertain','pending')", (len(f"|{location_id}"), f"|{location_id}", since))]
 
     def update_alert(self, alert_id: int, **f) -> None:
         with self.conn() as c:

@@ -180,7 +180,117 @@ def test_threshold_command_moves_other_only(tmp_path):
 def test_pending_listings_best_margin_first(tmp_path):
     sc = _scanner(Database(tmp_path / "t.sqlite3"))
     cat = {"name": "mouse", "source": "config", "path": "/x"}
-    pending = [(cat, {"name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 22.0}),   # 78% vs 75: +3
-               (cat, {"name": "Toned Milk", "brand": "Amul", "mrp": 32.0, "price": 12.0}),       # 62.5% vs 50: +12.5
-               (cat, {"name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 6.0})]          # 70% vs 65: +5
-    assert [r["name"] for _, r in sc._by_margin(pending)] == ["Toned Milk", "Lay's Chips", "Wireless Mouse"]
+    sc.scan_id = sc.db.start_scan(sc.loc["id"], "test")
+    row = {"platform": "zepto", "in_stock": True}
+    pending = [(cat, {**row, "listing_key": "m", "name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 22.0}),
+               (cat, {**row, "listing_key": "t", "name": "Toned Milk", "brand": "Amul", "mrp": 32.0, "price": 12.0}),
+               (cat, {**row, "listing_key": "c", "name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 6.0})]
+    first, later = sc._plan(pending)
+    # milk +12.5 over its 50% level, chips +5 over 65%; the mouse needs price history first
+    assert [r["name"] for _, r in first] == ["Toned Milk", "Lay's Chips"]
+    assert [r["name"] for _, r in later] == ["Wireless Mouse"]
+    assert sc.cov["candidates"] == 3
+
+
+def _plan_one(sc, r, cat=None):
+    first, later = sc._plan([(cat or {"name": None}, r)])
+    return "first" if first else "later" if later else "skipped"
+
+
+def _row(**kw):
+    base = {"platform": "zepto", "listing_key": "row1", "name": "Toned Milk", "brand": "Amul", "mrp": 32.0,
+            "price": 12.0, "in_stock": True}
+    base.update(kw)
+    return base
+
+
+def test_plan_skips_unchanged_settled_listing_and_keeps_its_alert_state(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    db = Database(tmp_path / "t.sqlite3")
+    sc = _scanner(db)
+    sc.scan_id = db.start_scan(sc.loc["id"], "test")
+    loc = sc.loc["id"]
+    db.link_listing(loc, "zepto", "row1", "page1", "/p/x")
+    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+    db.record_verification(loc, "zepto", "page1", price=12.0, mrp=32.0, in_stock=True, decision="handled", at=recent)
+    assert _plan_one(sc, _row()) == "skipped"
+    assert sc.cov["skipped_unchanged"] == 1 and f"page1|zepto|{loc}" in sc.unchanged_states
+    # any change on the listing means it is opened again
+    assert _plan_one(sc, _row(price=11.0)) == "first"
+    assert _plan_one(sc, _row(mrp=40.0)) == "first"
+    assert _plan_one(sc, _row(in_stock=False)) == "first"
+    # a confirmed deal that was not alerted yet (cap, held) is never skipped
+    db.record_verification(loc, "zepto", "page1", price=12.0, mrp=32.0, in_stock=True, decision="pending", at=recent)
+    assert _plan_one(sc, _row()) == "first"
+    # an old check is repeated
+    old = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat(timespec="seconds")
+    db.record_verification(loc, "zepto", "page1", price=12.0, mrp=32.0, in_stock=True, decision="handled", at=old)
+    assert _plan_one(sc, _row()) == "first"
+
+
+def test_plan_prescreens_permanent_gadget_discounts_with_listing_history(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    db = Database(tmp_path / "t.sqlite3")
+    sc = _scanner(db)
+    loc = sc.loc["id"]
+    now = datetime.now(timezone.utc)
+    for i, price in enumerate([99.0, 99.0, 99.0]):       # always "90% off": never below its usual price
+        s = db.start_scan(loc, "test")
+        db.add_observation(s, loc, _obs(product_key="mouse", source="category", price=price, mrp=999.0,
+                                        observed_at=(now - timedelta(hours=20 - 8 * i)).isoformat()))
+    sc.scan_id = db.start_scan(loc, "test")
+    mouse = _row(listing_key="mouse", name="Wireless Mouse", brand=None, mrp=999.0, price=99.0)
+    assert _plan_one(sc, mouse) == "skipped" and sc.cov["prescreened"] == 1
+    assert _plan_one(sc, {**mouse, "price": 49.0}) == "first"      # a genuine drop below its usual price
+    assert _plan_one(sc, {**mouse, "listing_key": "new"}) == "later"  # no history yet: only if budget is left
+
+
+# ---------------------------------------------------------------- V3: listing <-> product page identity
+def test_history_merges_listing_and_product_page_keys_one_per_scan(tmp_path):
+    db = Database(tmp_path / "t.sqlite3")
+    db.link_listing("loc", "zepto", "row1", "page1", "/p/x")
+    s1 = db.start_scan("loc", "test")
+    db.add_observation(s1, "loc", _obs(product_key="row1", source="category", price=50.0,
+                                       observed_at="2026-12-01T00:00:00+00:00"))
+    db.add_observation(s1, "loc", _obs(product_key="page1", source="product_page", price=48.0,
+                                       observed_at="2026-12-01T00:00:05+00:00"))
+    s2 = db.start_scan("loc", "test")
+    db.add_observation(s2, "loc", _obs(product_key="row1", source="category", price=52.0,
+                                       observed_at="2026-12-02T00:00:00+00:00"))
+    s3 = db.start_scan("loc", "test")
+    keys = db.identity_keys("loc", "zepto", "page1")
+    assert keys == ["page1", "row1"] and db.identity_keys("loc", "zepto", "row1") == ["page1", "row1"]
+    # one observation per scan (product page wins), so seeing a product twice never inflates confidence
+    assert [r["price"] for r in db.history("loc", "zepto", keys, before_scan_id=s3)] == [48.0, 52.0]
+    # links are per location and platform
+    assert db.identity_keys("other", "zepto", "page1") == ["page1"]
+    assert db.identity_keys("loc", "blinkit", "page1") == ["page1"]
+
+
+def test_verification_snapshot_reaches_every_linked_listing(tmp_path):
+    db = Database(tmp_path / "t.sqlite3")
+    db.link_listing("loc", "zepto", "row1", "page1", "/p/x")
+    db.link_listing("loc", "zepto", "card1", "page1", "/p/x")
+    db.record_verification("loc", "zepto", "page1", price=40.0, mrp=180.0, in_stock=True, decision="handled",
+                           at="2026-12-01T00:00:00+00:00")
+    for k in ("row1", "card1"):
+        link = db.get_link("loc", "zepto", k)
+        assert (link["verified_price"], link["verified_mrp"], link["verified_in_stock"], link["decision"]) == \
+            (40.0, 180.0, 1, "handled")
+
+
+def test_location_suffix_is_exact_not_a_like_pattern(tmp_path):
+    db = Database(tmp_path / "t.sqlite3")
+    db.upsert_alert_state("k|zepto|loc_a", state="active")
+    db.upsert_alert_state("k|zepto|locXa", state="active")
+    assert [r["key"] for r in db.all_alert_states("loc_a")] == ["k|zepto|loc_a"]
+
+
+def test_scan_coverage_columns_exist(tmp_path):
+    db = Database(tmp_path / "t.sqlite3")
+    s = db.start_scan("loc", "test")
+    db.finish_scan(s, status="ok", candidates=200, candidates_verified=60, skipped_unchanged=90, prescreened=30,
+                   deferred=20)
+    r = db.last_scans(1)[0]
+    assert (r["candidates"], r["candidates_verified"], r["skipped_unchanged"], r["prescreened"], r["deferred"]) == \
+        (200, 60, 90, 30, 20)

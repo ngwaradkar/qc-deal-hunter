@@ -63,6 +63,10 @@ class LocationScanner:
         self.product_obs: list[dict] = []     # product-page observations (candidates + peers)
         self.keys_seen: set[str] = set()
         self.cat_ok = self.cat_failed = 0
+        # Verification coverage of candidates (listings at/above their type's level), stored per scan.
+        self.cov = {"candidates": 0, "candidates_verified": 0, "skipped_unchanged": 0, "prescreened": 0, "deferred": 0}
+        # Alert-state keys of deals not re-opened because their listing was unchanged since a recent check.
+        self.unchanged_states: set[str] = set()
 
     # ------------------------------------------------------------ helpers
     def record(self, o: dict) -> int:
@@ -133,6 +137,16 @@ class LocationScanner:
                 for e in same_plat:
                     if e is not hit:
                         e["card_pack_raw"] = e["origin_price"] = None
+        # The origin listing (category row / deals card) and its product-page listing are one identity:
+        # same platform, verified name, same pack (or no pack on either). Ambiguous pages link nothing.
+        if origin.get("listing_key") and pp["qc_path"].startswith("/p/"):
+            opack = parse_pack(origin.get("pack_raw"))
+            same = [e for e in group if e["platform"] == origin.get("platform") and e["name_verified"]
+                    and (packs_equal(parse_pack(e.get("pack_raw")), opack)
+                         or (not e.get("pack_raw") and not origin.get("pack_raw")))]
+            if len(same) == 1:
+                self.db.link_listing(self.loc["id"], same[0]["platform"], origin["listing_key"],
+                                     same[0]["product_key"], pp["qc_path"])
         # Capture real "View deal" links only for enabled platforms that look like candidates.
         for e in group:
             if e["platform"] in self.enabled:
@@ -164,14 +178,21 @@ class LocationScanner:
         for c in cards:
             if c["platform"] in self.enabled and c["price"]:
                 pack = parse_pack(c.get("pack_raw"))
-                self.record({"product_key": product_key(None, c["name"], pack, c.get("pack_raw")), "name": c["name"],
+                c["listing_key"] = product_key(None, c["name"], pack, c.get("pack_raw"))
+                self.record({"product_key": c["listing_key"], "name": c["name"],
                              "category": "Price drops", "pack_raw": c.get("pack_raw"), "platform": c["platform"],
                              "mrp": c["mrp"], "price": c["price"], "in_stock": None, "image_url": c.get("image_url"),
                              "source": "deals_card", "site_badge": c.get("site_badge")})
-                wanted.append(c)
-        for c in wanted:
+                d = mrp_discount(c.get("mrp"), c.get("price"))
+                # Only cards that reach their product type's level are worth a product-page visit.
+                if d is not None and d >= self._good_level(c["name"], None, None):
+                    wanted.append(c)
+        first, later = self._plan([(DEALS_SOURCE, c) for c in wanted])
+        self.cov["deferred"] += len(later)  # deals cards can only be opened from this page
+        for i, (_, c) in enumerate(first):
             if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
                 log.info("product page cap reached")
+                self.cov["deferred"] += len(first) - i
                 break
             s.check_deadline()
             try:
@@ -187,6 +208,7 @@ class LocationScanner:
                 s.page.locator(f'[data-qcdh-card="{hit["card_idx"]}"]').click()
                 s.page.wait_for_url("**/p/**", timeout=20000)
                 self.read_product_page(s, {**c, "price": hit["price"]}, "Price drops")
+                self.cov["candidates_verified"] += 1
             except (ScanAborted, LocationDrift):
                 raise
             except Exception as e:  # noqa: BLE001
@@ -250,7 +272,8 @@ class LocationScanner:
             if r["platform"] not in self.enabled or not r.get("price"):
                 continue
             pack = parse_pack(r.get("pack_raw"))
-            self.record({"product_key": product_key(r.get("brand"), r["name"], pack, r.get("pack_raw")),
+            r["listing_key"] = product_key(r.get("brand"), r["name"], pack, r.get("pack_raw"))
+            self.record({"product_key": r["listing_key"],
                          "name": r["name"], "brand": r.get("brand"), "category": cat["name"],
                          "pack_raw": r.get("pack_raw"), "platform": r["platform"], "mrp": r.get("mrp"),
                          "price": r["price"], "in_stock": r.get("in_stock"), "delivery_info": r.get("delivery_info"),
@@ -308,19 +331,23 @@ class LocationScanner:
                                           status="failed", error=str(e)[:300])
         if skipped:
             log.info("[%s] %d cold categories skipped this round", self.loc["id"], skipped)
-        seen_groups = set()
-        # Best deals first, so the product-page cap is spent where it matters most.
-        for cat, r in self._by_margin(pending):
+        seen_groups, unique = set(), []
+        for cat, r in pending:
             g = (r.get("brand"), r["name"])
-            if g in seen_groups:
-                continue
-            seen_groups.add(g)
-            if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
+            if g not in seen_groups:
+                seen_groups.add(g)
+                unique.append((cat, r))
+        first, later = self._plan(unique)
+        queue = first + later  # alertable candidates first; the rest only while the budget lasts
+        for i, (cat, r) in enumerate(queue):
+            if self.product_pages >= self.scfg["max_product_pages_per_scan"] or self._out_of_time(s):
+                self.cov["deferred"] += len(queue) - i
                 break
-            s.check_deadline()
             try:
-                self.verify_listing(s, cat, r)
+                if self.verify_listing(s, cat, r):
+                    self.cov["candidates_verified"] += 1
             except (ScanAborted, LocationDrift):
+                self.cov["deferred"] += len(queue) - i
                 raise
             except Exception as e:  # noqa: BLE001
                 log.warning("verification of %r failed: %s", r["name"], e)
@@ -329,13 +356,57 @@ class LocationScanner:
         """MRP-discount level at which this listing becomes a candidate (its product type's Good level)."""
         return classify(" ".join(x for x in (brand, name) if x), category, self.types).good
 
-    def _by_margin(self, pending: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
-        """Listings ordered by how far their discount exceeds their product type's level."""
-        def margin(cr):
-            cat, r = cr
-            d = mrp_discount(r.get("mrp"), r.get("price"))
-            return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat["name"])
-        return sorted(pending, key=margin, reverse=True)
+    def _margin(self, cat: dict, r: dict) -> float:
+        """How far a listing's MRP discount exceeds its product type's Good level."""
+        d = mrp_discount(r.get("mrp"), r.get("price"))
+        return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat.get("name"))
+
+    def _plan(self, cands: list[tuple[dict, dict]]) -> tuple[list, list]:
+        """Decide which candidate listings get a product-page visit.
+
+        Skipped: listings whose price, MRP and stock are unchanged since a product-page
+        check within `reverify_unchanged_hours` that settled them (below level, rejected,
+        promising, or alerted). Pre-screened out: types that need a genuine drop (fresh,
+        electronics & other) whose own listing history already shows the price is not
+        far enough below usual. Returns (first, later): `first` can alert, best margin
+        first; `later` still lacks the history to judge (only builds the promising list),
+        least recently checked first."""
+        now = datetime.now(timezone.utc)
+        hcfg = self.cfg["history"]
+        hours = float(self.scfg.get("reverify_unchanged_hours", 6))
+        first, later = [], []
+        for cat, r in cands:
+            self.cov["candidates"] += 1
+            plat, key = r["platform"], r["listing_key"]
+            link = self.db.get_link(self.loc["id"], plat, key)
+            if link and _unchanged(link, r) and link["decision"] in SETTLED \
+                    and now - datetime.fromisoformat(link["verified_at"]) < timedelta(hours=hours):
+                self.cov["skipped_unchanged"] += 1
+                self.unchanged_states.add(dedup.state_key(link["page_key"], plat, self.loc["id"]))
+                continue
+            t = classify(" ".join(x for x in (r.get("brand"), r["name"]) if x), cat.get("name"), self.types)
+            if t.min_below_usual is not None:
+                prior = [dict(x) for x in self.db.history(self.loc["id"], plat,
+                                                          self.db.identity_keys(self.loc["id"], plat, key),
+                                                          self.scan_id, since=iso(now - timedelta(days=30)))]
+                h = history.compute(prior, r.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
+                if not h.sufficient:
+                    later.append((link["verified_at"] if link and link["verified_at"] else "", cat, r))
+                    continue
+                if -(h.change_vs_usual_pct or 0.0) < t.min_below_usual:
+                    self.cov["prescreened"] += 1
+                    continue
+            first.append((cat, r))
+        first.sort(key=lambda cr: self._margin(*cr), reverse=True)
+        later.sort(key=lambda x: (x[0], -self._margin(x[1], x[2])))
+        return first, [(cat, r) for _, cat, r in later]
+
+    def _out_of_time(self, s) -> bool:
+        try:
+            s.check_deadline()
+        except ScanAborted:
+            return True
+        return False
 
     def _cold_skip(self, cat: dict) -> str | None:
         """A category whose last two reads showed nothing near the lowest type level is
@@ -356,13 +427,14 @@ class LocationScanner:
     def verify_listing(self, s, cat: dict, r: dict) -> None:
         """Open the listing's QuickCompare product page: directly when its path is
         known from an earlier scan, else by clicking it in the category list."""
-        key = product_key(r.get("brand"), r["name"], parse_pack(r.get("pack_raw")), r.get("pack_raw"))
+        key = r.get("listing_key") or product_key(r.get("brand"), r["name"], parse_pack(r.get("pack_raw")),
+                                                  r.get("pack_raw"))
         path = self.db.get_product_path(key)
         if path:
             try:
                 s.goto(path, settle_ms=1500)
                 self.read_product_page(s, r, cat["name"])
-                return
+                return True
             except (ScanAborted, LocationDrift):
                 raise
             except Exception as e:  # noqa: BLE001
@@ -372,6 +444,8 @@ class LocationScanner:
             got = urlsplit(s.page.url).path
             if got.startswith("/p/"):
                 self.db.set_product_path(key, got)
+            return True
+        return False
 
     # ------------------------------------------------------------ main
     def run(self) -> ScanOutcome:
@@ -446,7 +520,7 @@ class LocationScanner:
                             products_seen=len(self.keys_seen), categories_ok=self.cat_ok,
                             categories_failed=self.cat_failed, product_pages=self.product_pages,
                             deals_confirmed=len(out.confirmed), deals_promising=len(out.promising),
-                            alerts_sent=out.alerts_sent)
+                            alerts_sent=out.alerts_sent, **self.cov)
         return out
 
     # ------------------------------------------------------------ detection
@@ -468,7 +542,8 @@ class LocationScanner:
         """Qualify one product-page observation: (state key, decision, history, peers)."""
         hcfg = self.cfg["history"]
         k = dedup.state_key(c["product_key"], c["platform"], self.loc["id"])
-        prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], c["product_key"], self.scan_id,
+        keys = self.db.identity_keys(self.loc["id"], c["platform"], c["product_key"])
+        prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], keys, self.scan_id,
                                                   since=iso(now - timedelta(days=30)))]
         h = history.compute(prior, c.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
         peers = [p for p in c["peers"] if match(c.get("listing_brand"), c["listing_name"], c.get("pack_raw"),
@@ -587,7 +662,7 @@ class LocationScanner:
         confirmed_keys = {k for _, k, *_ in confirmed}
         for row in self.db.all_alert_states(self.loc["id"]):
             key = row["key"]
-            if key in confirmed_keys or row["state"] in ("ended",):
+            if key in confirmed_keys or row["state"] in ("ended",) or key in self.unchanged_states:
                 continue
             entry = decided.get(key)
             if entry is None:
@@ -603,6 +678,14 @@ class LocationScanner:
                 self.db.upsert_alert_state(key, state="out_of_stock" if not c.get("in_stock") else "ended",
                                            unseen_count=0)
 
+        try:
+            self._alert_confirmed(confirmed, s)
+        finally:
+            self._record_decisions(decided)
+        out.alerts_sent, out.alerts_with_photo = self.alerts_sent, self.alerts_with_photo
+
+    def _alert_confirmed(self, confirmed: list, s) -> None:
+        now = datetime.now(timezone.utc)
         if self.baseline:
             for score, k, c, d, h, peers in confirmed:
                 pack = parse_pack(c.get("pack_raw"))
@@ -621,11 +704,36 @@ class LocationScanner:
             except LocationDrift:
                 log.warning("location changed during final re-check; no further alerts sent")
                 break
-        out.alerts_sent, out.alerts_with_photo = self.alerts_sent, self.alerts_with_photo
+
+    def _record_decisions(self, decided: dict) -> None:
+        """Store each verified listing's outcome on its links, so an unchanged listing
+        need not be re-opened next scan (see `_plan`)."""
+        for k, (st, c, d, h, peers) in decided.items():
+            if st == "confirmed":
+                state = self.db.get_alert_state(k)
+                done = bool(state and state["state"] == "active" and state["last_alert_price"] == c.get("price"))
+                decision = "handled" if done else "pending"
+            else:
+                decision = st  # below | rejected | promising
+            self.db.record_verification(self.loc["id"], c["platform"], c["product_key"], price=c.get("price"),
+                                        mrp=c.get("mrp"), in_stock=c.get("in_stock"), decision=decision,
+                                        at=c.get("observed_at"))
 
 
 class LocationDrift(RuntimeError):
     pass
+
+
+DEALS_SOURCE = {"name": None, "path": "/deals", "source": "deals"}
+# Outcomes after which an unchanged listing need not be opened again for a while.
+SETTLED = {"below", "rejected", "promising", "handled"}
+
+
+def _unchanged(link, r: dict) -> bool:
+    """The listing shows the same price, MRP and stock as at its last product-page check."""
+    if link["verified_at"] is None or link["verified_price"] != r.get("price") or link["verified_mrp"] != r.get("mrp"):
+        return False
+    return r.get("in_stock") is None or bool(link["verified_in_stock"]) == bool(r.get("in_stock"))
 
 
 OBS_FIELDS = {"product_key", "qc_path", "name", "brand", "category", "pack_raw", "platform", "mrp", "price",

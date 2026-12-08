@@ -61,6 +61,7 @@
     "max_categories": 90,
     "max_groups_per_category": 60,
     "max_product_pages_per_scan": 60,
+    "reverify_unchanged_hours": 6,
     "scan_timeout_minutes": 55,
     "retries": 3,
     "extra_categories": [
