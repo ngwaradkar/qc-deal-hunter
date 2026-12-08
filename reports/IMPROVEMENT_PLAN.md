@@ -6,7 +6,7 @@ Source: `reports/BASELINE_AUDIT.md`. Work happens on the `v3` branch. Nothing re
 
 | # | Work | Audit items | Status |
 |---|---|---|---|
-| 1 | Verification coverage and speed | H-1, H-2, M-1 (partly), M-6 | **Done on `v3`**, measured offline and in live dry runs, see below |
+| 1 | Verification coverage and speed | H-1, H-2, M-1, M-6 | **Done on `v3`**, measured offline and in live dry runs, see below |
 | 2 | Product types and pack sizes | M-3, H-4 | **Done on `v3`** |
 | 3 | Safe state on GitHub | H-3, M-4, M-7 | Not started. The extra encrypted backup needs your approval. |
 | 4 | Alerts | M-2, M-5, Low items | Not started (L-1 fixed along the way) |
@@ -41,7 +41,7 @@ Source: `reports/BASELINE_AUDIT.md`. Work happens on the `v3` branch. Nothing re
 
   So **every alertable candidate fits in the 60-page budget**.
 - The replay under-states pre-screening (old data has no links) and does not model skipping unchanged listings.
-- Live dry-run results: `reports/PERFORMANCE_COMPARISON.md`.
+- Live dry-run results: `reports/PERFORMANCE_COMPARISON.md`. With the list-lookup fix, a warm scan took 20.8 min (`master`: 23.4) and confirmed 17 deals (`master`: 5).
 
 **Not changed:**
 - The 60-page cap.

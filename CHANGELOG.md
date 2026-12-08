@@ -6,13 +6,14 @@
 - Product types: one shared `non_food_words` list keeps gadgets, appliances and kitchen tools out of every food type ("Mint Green" earbuds, "Orange" smartwatches, water geysers, vegetable choppers were judged as food). Snacks, sweets, muesli and personal care no longer use the 50% staple level. More fruit and vegetables are recognised. Hand-labelled set of 120 real listings: 82 → 120 correct.
 - Pack sizes: lengths, wattages and dimensions are single-item descriptors; "set", "bunch", "combo", "pack of N" are counted; a non-food item with no pack shown is one item. Electronics with a genuine price drop can now qualify instead of always failing "pack size not verifiable".
 - Alert-state and family lookups match the location id exactly (an `_` in an id acted as a wildcard).
+- Reopening a category list to click a listing stops once the list ends: QuickCompare lists change between loads, and a listing absent from the reloaded list used to cost about 37 s of scrolling. Category product-page checks: 15.2 to 7.4 min in a live run (`reports/PERFORMANCE_COMPARISON.md`).
 
 ### Changed
 - Product-page visits are planned: unchanged, already-settled listings are not reopened for 6 hours (`scanner.reverify_unchanged_hours`); fresh produce and electronics are pre-screened with their own listing history; deals-page cards are opened only when they reach their product type's level; alertable candidates go first, best margin first.
 - Category rows and deals cards are linked to their product-page listing; price history is read across both (still one observation per scan).
 
 ### Added
-- Per-scan coverage: candidates, verified, skipped unchanged, pre-screened, deferred (new `scans` columns).
+- Per-scan coverage: candidates, verified, skipped unchanged, pre-screened, deferred, not found in the reloaded list (new `scans` columns, shown in `/status`).
 - `QCDH_DB_PATH` selects another database (dry runs).
 - `tests/fixtures/classification_labels.json` and tests for the planner, identity links and descriptors.
 - `reports/BASELINE_AUDIT.md`, `reports/IMPROVEMENT_PLAN.md`.
