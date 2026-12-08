@@ -79,7 +79,7 @@ Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "
 | Fresh fruit & vegetables | 65% | 75% | 85% |
 | Electronics & everything else | 75% (`/threshold`) | 85% | 90% |
 
-Fresh produce must **also** be at least 30% below the usual price in our own history, because some apps show unrealistic "MRPs" on loose produce. Until there is enough history it waits on the *promising* list instead of alerting.
+Fresh produce and electronics/everything else must **also** be at least 30% below the usual price in our own history: some apps show unrealistic "MRPs" on loose produce, and gadgets such as smartwatches, earbuds and cables are permanently sold at "90% off" an inflated MRP. Until there is enough history such items wait on the *promising* list instead of alerting. Appliances and cookware (air fryers, pans, kettles…) never count as food.
 
 Each alert has a **score out of 100**. It starts at 40 for a deal that just reaches its Good level, and rises with a deeper discount, a price well below its usual price, and other apps charging more.
 
@@ -110,7 +110,7 @@ Each alert also says what **our own price history** shows: *not enough history y
 
 Fees and final payable amounts are **not shown by QuickCompare**, so the price in an alert excludes delivery and handling fees. "View deal" links point at the real shopping-app URL captured from QuickCompare's button (only when captured). "Compare" opens the QuickCompare product page.
 
-**Re-alerts** happen only on first qualification, a further ≥ 3% drop (1 h cooldown), return to stock, or a deal coming back after it ended (6 h cooldown). The fingerprint is product + platform + location + price + pack. Telegram sends are retried only when Telegram certainly didn't receive them, so retries never create duplicates.
+**Re-alerts** happen only on first qualification, a further ≥ 3% drop (1 h cooldown), return to stock (6 h cooldown), or a deal coming back after it ended **at least 3% cheaper than alerted** (or a week later). Only **one variant of a product** (colour or pack size) is alerted per 24 hours. The fingerprint is product + platform + location + price + pack. Telegram sends are retried only when Telegram certainly didn't receive them, so retries never create duplicates.
 
 A **failed scan is never reported as "0 deals"**: it shows as FAILED in `/status`, in the daily summary, and as a one-time warning message.
 
