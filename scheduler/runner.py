@@ -8,6 +8,8 @@ import os
 import sys
 import threading
 import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 
@@ -20,7 +22,7 @@ from database.db import Database, iso
 from notifications.commands import COMMANDS, CommandHandler, daily_summary
 from notifications.notifier import Notifier
 from notifications.telegram import TelegramClient
-from scanner.scan import LocationScanner
+from scanner.scan import LocationScanner, ScanOutcome
 
 log = logging.getLogger("runner")
 STOP_FLAG = DATA_DIR / "stop.flag"
@@ -114,24 +116,33 @@ class App:
         if not self.scan_lock.acquire(blocking=False):
             log.info("scan already running; %s trigger skipped", trigger)
             return []
-        outcomes = []
+        locs = [loc for loc in cfg["locations"] if loc["enabled"]]
         try:
-            for loc in cfg["locations"]:
-                if not loc["enabled"]:
-                    continue
-                self.progress = {"active": True, "location": loc["label"], "step": "starting", "since": iso()}
-                prev = self.db.last_scans(1, loc["id"])
-                log.info("scan start: %s (%s)", loc["id"], trigger)
-                out = LocationScanner(self.db, cfg, loc, trigger, self.notifier, self._progress(loc["label"]),
-                                      baseline=baseline).run()
-                log.info("scan end: %s -> %s, confirmed %d, promising %d, alerts %d, error=%s", loc["id"], out.status,
-                         len(out.confirmed), len(out.promising), out.alerts_sent, out.error)
-                outcomes.append(out)
-                self._health_notice(loc, out, prev[0] if prev else None, trigger)
+            self.progress = {"active": True, "location": ", ".join(l["label"] for l in locs), "step": "starting",
+                             "since": iso()}
+            # One browser per location, all at the same time: a round takes as long as
+            # its slowest location instead of the sum. Each browser keeps its own
+            # throttle; the database and the (serialised) Telegram client are shared.
+            with ThreadPoolExecutor(max_workers=max(1, len(locs)), thread_name_prefix="scan") as pool:
+                futures = [pool.submit(self._scan_location, cfg, loc, trigger, baseline) for loc in locs]
+                return [f.result() for f in futures]
         finally:
             self.progress = {"active": False}
             self.scan_lock.release()
-        return outcomes
+
+    def _scan_location(self, cfg: dict, loc: dict, trigger: str, baseline: bool) -> ScanOutcome:
+        prev = self.db.last_scans(1, loc["id"])
+        log.info("scan start: %s (%s)", loc["id"], trigger)
+        try:
+            out = LocationScanner(self.db, cfg, loc, trigger, self.notifier, self._progress(loc["label"]),
+                                  baseline=baseline).run()
+        except Exception as e:  # noqa: BLE001 - run() records its own failures; this is a last resort
+            log.error("scan of %s crashed: %s", loc["id"], traceback.format_exc())
+            out = ScanOutcome(0, loc["id"], "failed", error=f"{type(e).__name__}: {e}"[:300])
+        log.info("scan end: %s -> %s, confirmed %d, promising %d, alerts %d, error=%s", loc["id"], out.status,
+                 len(out.confirmed), len(out.promising), out.alerts_sent, out.error)
+        self._health_notice(loc, out, prev[0] if prev else None, trigger)
+        return out
 
     def _health_notice(self, loc, out, prev, trigger):
         if not self.notifier:

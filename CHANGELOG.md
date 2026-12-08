@@ -9,6 +9,7 @@
 - Reopening a category list to click a listing stops once the list ends: QuickCompare lists change between loads, and a listing absent from the reloaded list used to cost about 37 s of scrolling. Category product-page checks: 15.2 to 7.4 min in a live run (`reports/PERFORMANCE_COMPARISON.md`).
 
 ### Changed
+- Locations are scanned at the same time, one browser each, so a scan round takes as long as its slowest location instead of the sum. The database and Telegram client are shared; Telegram calls go one at a time. One location crashing no longer stops the others. Live dry run with two locations on the PC: both finished within 29.2 min (18.8 and 29.2 min each).
 - Product-page visits are planned: unchanged, already-settled listings are not reopened for 6 hours (`scanner.reverify_unchanged_hours`); fresh produce and electronics are pre-screened with their own listing history; deals-page cards are opened only when they reach their product type's level; alertable candidates go first, best margin first.
 - Category rows and deals cards are linked to their product-page listing; price history is read across both (still one observation per scan).
 

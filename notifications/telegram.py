@@ -6,6 +6,7 @@ Read timeouts / 5xx are ambiguous: recorded as 'uncertain' and NOT resent."""
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from dataclasses import dataclass
 
@@ -29,6 +30,9 @@ class TelegramClient:
         self.chat_id = chat_id
         self._base = f"https://api.telegram.org/bot{token}"
         self._client = httpx.Client(timeout=httpx.Timeout(timeout, connect=10.0))
+        # Locations are scanned in parallel threads: one Bot API call at a time keeps
+        # the chat's message rate (and any 429 back-off) shared rather than doubled.
+        self._lock = threading.Lock()
 
     def redact(self, s: str) -> str:
         return s.replace(self._token, "<token>") if self._token else s
@@ -38,6 +42,10 @@ class TelegramClient:
 
     # ---------------------------------------------------------------- core
     def call(self, method: str, payload: dict, max_attempts: int = 4) -> SendResult:
+        with self._lock:
+            return self._call(method, payload, max_attempts)
+
+    def _call(self, method: str, payload: dict, max_attempts: int) -> SendResult:
         delay = 2.0
         for attempt in range(1, max_attempts + 1):
             try:
