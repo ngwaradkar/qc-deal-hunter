@@ -79,7 +79,7 @@ Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "
 | Fresh fruit & vegetables | 65% | 75% | 85% |
 | Electronics & everything else | 75% (`/threshold`) | 85% | 90% |
 
-Fresh produce and electronics/everything else must **also** be at least 30% below the usual price in our own history: some apps show unrealistic "MRPs" on loose produce, and gadgets such as smartwatches, earbuds and cables are permanently sold at "90% off" an inflated MRP. Until there is enough history such items wait on the *promising* list instead of alerting. Appliances and cookware (air fryers, pans, kettles…) never count as food.
+Fresh produce and electronics/everything else must **also** be at least 30% below the usual price in our own history: some apps show unrealistic "MRPs" on loose produce, and gadgets such as smartwatches, earbuds and cables are permanently sold at "90% off" an inflated MRP. Until there is enough history such items wait on the *promising* list instead of alerting. Gadgets, appliances and kitchen tools (one shared word list, `non_food_words` in `config.json`: air fryers, rice cookers, choppers, earbuds…) never count as food, whatever food word their name contains.
 
 Each alert has a **score out of 100**. It starts at 40 for a deal that just reaches its Good level, and rises with a deeper discount, a price well below its usual price, and other apps charging more.
 
@@ -87,7 +87,7 @@ A listing is alerted as soon as all of these hold:
 
 * the location was verified before **and** after the scan (place id, pincode, coordinates, address, and the header text all match);
 * the platform is enabled (never DMart), the item is in stock, and MRP and price are valid and non-zero;
-* name and pack size were re-verified on the QuickCompare product page. Variable-weight produce ("280-320g") is accepted and labelled *variable weight*. Unknown pack formats are not;
+* name and pack size were re-verified on the QuickCompare product page. Variable-weight produce ("280-320g") is accepted and labelled *variable weight*. A length, wattage or size ("1 m", "65 W", "90 x 40 cm") identifies a single item and must match exactly; a non-food item with no pack shown is one item. Other unknown pack formats, and food without a readable pack, are not accepted;
 * the discount reaches the product type's Good level;
 * the price is fresh (< 90 min old) and has a valid QuickCompare product link;
 * no coupon / cart-value / membership condition is shown, and the item isn't a near-expiry clearance listing (best-before within 2 days);
@@ -106,7 +106,7 @@ Zepto · ⏱ 8 mins · 📍 <your location>
 
 Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list.
 
-**Coverage:** QuickCompare's price-drops page, its category pages, its trending searches, and about 60 extra search terms in `scanner.extra_categories` (tea, oats, ghee, rice, dry fruits, stationery, LED bulbs, mice, earphones, air fryers, …). All lists are sorted by discount, and reading stops once the listings fall 10 points below the lowest deal level (50%). You can only get alerts for what QuickCompare itself shows: in-app or cart-only offers that QuickCompare doesn't list can't be detected.
+**Coverage:** QuickCompare's price-drops page, its category pages, its trending searches, and about 60 extra search terms in `scanner.extra_categories` (tea, oats, ghee, rice, dry fruits, stationery, LED bulbs, mice, earphones, air fryers, …). All lists are sorted by discount, and reading stops once the listings fall 10 points below the lowest deal level (50%). Each scan opens at most 60 QuickCompare product pages, so it plans them: listings unchanged since a check in the last 6 hours that settled them are not reopened, fresh produce and electronics whose own price history shows no genuine drop are skipped, and the remaining candidates go best margin first. `/status` and the database record how many candidates each scan verified, skipped, screened out and deferred. You can only get alerts for what QuickCompare itself shows: in-app or cart-only offers that QuickCompare doesn't list can't be detected.
 
 Fees and final payable amounts are **not shown by QuickCompare**, so the price in an alert excludes delivery and handling fees. "View deal" links point at the real shopping-app URL captured from QuickCompare's button (only when captured). "Compare" opens the QuickCompare product page.
 
