@@ -311,3 +311,16 @@ def test_status_shows_last_scan_coverage(tmp_path):
     app = SimpleNamespace(cfg=lambda: cfg, db=db, progress={}, next_scan_text=lambda: "soon")
     text = CommandHandler(app).cmd_status([])
     assert "Candidates 45: verified 38 · unchanged 12 · no genuine drop 160 · deferred 0" in text
+
+
+def test_listing_whose_key_equals_its_page_key_can_be_skipped(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    db = Database(tmp_path / "t.sqlite3")
+    sc = _scanner(db)
+    sc.scan_id = db.start_scan(sc.loc["id"], "test")
+    loc = sc.loc["id"]
+    db.link_listing(loc, "zepto", "same", "same", "/p/x")      # row and page name the product identically
+    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+    db.record_verification(loc, "zepto", "same", price=12.0, mrp=32.0, in_stock=True, decision="below", at=recent)
+    assert db.identity_keys(loc, "zepto", "same") == ["same"]
+    assert _plan_one(sc, _row(listing_key="same")) == "skipped"

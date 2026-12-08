@@ -424,9 +424,10 @@ class LocationScanner:
             return None
         return f"cold: best discount < {cutoff:g}% in last 2 reads; re-read after {hours:g} h"
 
-    def verify_listing(self, s, cat: dict, r: dict) -> None:
+    def verify_listing(self, s, cat: dict, r: dict) -> bool:
         """Open the listing's QuickCompare product page: directly when its path is
-        known from an earlier scan, else by clicking it in the category list."""
+        known from an earlier scan, else by clicking it in the category list.
+        Returns whether a product page was read."""
         key = r.get("listing_key") or product_key(r.get("brand"), r["name"], parse_pack(r.get("pack_raw")),
                                                   r.get("pack_raw"))
         path = self.db.get_product_path(key)

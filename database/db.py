@@ -322,9 +322,8 @@ class Database:
 
     # ---------- listing <-> product page identity ----------
     def link_listing(self, location_id: str, platform: str, listing_key: str, page_key: str, qc_path: str) -> None:
-        """Record that a category row / deals card is this product page's listing (same platform and pack)."""
-        if listing_key == page_key:
-            return
+        """Record that a category row / deals card is this product page's listing (same platform and pack).
+        A row whose key equals the page key is linked too: the link also carries its last verification."""
         with self.conn() as c:
             c.execute("INSERT INTO listing_links(location_id,platform,listing_key,page_key,qc_path) VALUES(?,?,?,?,?)"
                       " ON CONFLICT(location_id,platform,listing_key) DO UPDATE SET page_key=excluded.page_key,"
