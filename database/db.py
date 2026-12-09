@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS scans (
   trigger TEXT,
   started_at TEXT NOT NULL,
   finished_at TEXT,
-  status TEXT NOT NULL,                -- running|ok|partial|failed|location_failed
+  status TEXT NOT NULL,                -- running|ok|partial|failed|location_failed|blocked
   location_verified INTEGER DEFAULT 0,
   verified_address TEXT,
   error TEXT,

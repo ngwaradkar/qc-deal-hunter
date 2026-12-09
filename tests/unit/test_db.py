@@ -308,7 +308,8 @@ def test_status_shows_last_scan_coverage(tmp_path):
     s = db.start_scan(loc["id"], "test")
     db.finish_scan(s, status="ok", candidates=45, candidates_verified=38, skipped_unchanged=12, prescreened=160,
                    deferred=0, not_found=3)
-    app = SimpleNamespace(cfg=lambda: cfg, db=db, progress={}, next_scan_text=lambda: "soon")
+    app = SimpleNamespace(cfg=lambda: cfg, db=db, progress={}, next_scan_text=lambda: "soon",
+                          block_status_text=lambda: "")
     text = CommandHandler(app).cmd_status([])
     assert "Candidates 45: verified 38 · unchanged 12 · no genuine drop 160 · deferred 0 · not found in list 3" in text
 

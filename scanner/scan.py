@@ -20,7 +20,7 @@ from intelligence.deal_types import classify, load_types, min_good
 from intelligence.matching import full_name, match, name_similarity, product_key
 from intelligence.units import mrp_discount, packs_equal, parse_pack
 from scanner import discovery, extract, location
-from scanner.browser import BrowserSession, ScanAborted
+from scanner.browser import BrowserSession, ScanAborted, SiteBlocked
 
 log = logging.getLogger("scanner.scan")
 ROWS = 'div[role=button][aria-label*="₹"]'
@@ -520,6 +520,9 @@ class LocationScanner:
                 detected = True
         except LocationDrift as e:
             status, error = "location_failed", f"location changed during scan: {e}"
+        except SiteBlocked as e:
+            status, error = "blocked", str(e)
+            log.warning("scan of %s stopped: %s", self.loc["id"], e)
         except ScanAborted as e:
             status, error = ("partial" if self.n_obs else "failed"), str(e)
         except Exception as e:  # noqa: BLE001

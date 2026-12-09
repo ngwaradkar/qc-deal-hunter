@@ -22,11 +22,12 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 130         # locations one after another (up to 55 min each)
     env:
       QCDH_CI: "1"
       QCDH_BROWSER_CHANNEL: ""          # Playwright's own Chromium (Edge is Windows-only)
       QCDH_CATEGORY_OBS_DAYS: "3"       # keep the carried database small
+      QCDH_PARALLEL_LOCATIONS: "0"      # one browser: half the request rate from a shared runner address
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Note the start time (the next scan starts 30 min after it)

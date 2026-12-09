@@ -123,6 +123,8 @@ class CommandHandler:
                  + f" · Interval: {cfg['scan_interval_minutes']} min",
                  f"Platforms: {', '.join(plat(p) for p in sorted(enabled_platforms(cfg)))}",
                  f"Next scan: {self.app.next_scan_text()}"]
+        if blocked := self.app.block_status_text():
+            lines.append(blocked)
         prog = self.app.progress
         if prog.get("active"):
             lines.append(f"🔄 Scanning {esc(prog.get('location'))}: {esc(prog.get('step'))} (since {ist(prog.get('since'))})")
@@ -248,7 +250,7 @@ def daily_summary(app) -> str:
     by_status: dict[str, int] = {}
     for s in scans:
         by_status[s["status"]] = by_status.get(s["status"], 0) + 1
-    failed = sum(v for k, v in by_status.items() if k in ("failed", "location_failed"))
+    failed = sum(v for k, v in by_status.items() if k in ("failed", "location_failed", "blocked"))
     lines = [f"<b>🌙 Daily summary — {now_ist.strftime('%d %b %Y')}</b>",
              f"Scans: {len(scans)} (" + ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())) + ")" if scans else "Scans: none today ⚠️",
              f"Observations: {obs['n']} · products: {obs['p']} · categories: {obs['cats']}"]

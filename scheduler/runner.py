@@ -87,6 +87,18 @@ def next_ci_run(now_utc: datetime) -> datetime:
     return min(t for t in times if t > now_utc)
 
 
+BLOCK_ROUNDS, BLOCK_UNTIL = "blocked_rounds", "blocked_until"
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def block_pause_minutes(rounds: int) -> int:
+    """Pause after `rounds` consecutive refused rounds: 1 h, 2 h, then 4 h."""
+    return 60 * 2 ** (min(max(rounds, 1), 3) - 1)
+
+
 def chain_wait_seconds(started_utc: datetime, now_utc: datetime, interval_minutes: int = 30) -> int:
     """Seconds a finished GitHub run waits before starting the next one: runs start
     `interval_minutes` apart, or at once when this run took longer than that (waiting
@@ -124,19 +136,66 @@ class App:
         if not self.scan_lock.acquire(blocking=False):
             log.info("scan already running; %s trigger skipped", trigger)
             return []
-        locs = [loc for loc in cfg["locations"] if loc["enabled"]]
         try:
+            until = self.db.get_setting(BLOCK_UNTIL)
+            if trigger == "schedule" and until and utcnow() < datetime.fromisoformat(until):
+                log.info("QuickCompare refused recent scans; scheduled scans paused until %s", until)
+                return []
+            locs = [loc for loc in cfg["locations"] if loc["enabled"]]
             self.progress = {"active": True, "location": ", ".join(l["label"] for l in locs), "step": "starting",
                              "since": iso()}
-            # One browser per location, all at the same time: a round takes as long as
-            # its slowest location instead of the sum. Each browser keeps its own
-            # throttle; the database and the (serialised) Telegram client are shared.
-            with ThreadPoolExecutor(max_workers=max(1, len(locs)), thread_name_prefix="scan") as pool:
-                futures = [pool.submit(self._scan_location, cfg, loc, trigger, baseline) for loc in locs]
-                return [f.result() for f in futures]
+            if cfg["scanner"].get("parallel_locations", True):
+                # One browser per location, all at the same time: a round takes as long as
+                # its slowest location instead of the sum. Each browser keeps its own
+                # throttle; the database and the (serialised) Telegram client are shared.
+                with ThreadPoolExecutor(max_workers=max(1, len(locs)), thread_name_prefix="scan") as pool:
+                    futures = [pool.submit(self._scan_location, cfg, loc, trigger, baseline) for loc in locs]
+                    outs = [f.result() for f in futures]
+            else:
+                # One browser at a time; a refused connection ends the round (the next
+                # location would be refused too, from the same network).
+                outs = []
+                for loc in locs:
+                    outs.append(self._scan_location(cfg, loc, trigger, baseline))
+                    if outs[-1].status == "blocked":
+                        break
+            self._record_block(outs)
+            return outs
         finally:
             self.progress = {"active": False}
             self.scan_lock.release()
+
+    def _record_block(self, outs: list) -> None:
+        """Consecutive refused rounds pause scheduled scans (1 h, 2 h, then 4 h), so a
+        blocked network is not asked again every 30 minutes. One notice when blocking
+        starts and one when QuickCompare answers again."""
+        rounds = int(self.db.get_setting(BLOCK_ROUNDS) or 0)
+        if any(o.status == "blocked" for o in outs):
+            rounds += 1
+            pause = block_pause_minutes(rounds)
+            until = utcnow() + timedelta(minutes=pause)
+            self.db.set_setting(BLOCK_ROUNDS, rounds)
+            self.db.set_setting(BLOCK_UNTIL, until.isoformat(timespec="seconds"))
+            log.warning("QuickCompare refused the scan (blocked round %d); pausing scheduled scans for %d min",
+                        rounds, pause)
+            if rounds == 1 and self.notifier:
+                self.notifier.send_text(
+                    "⛔ <b>QuickCompare is refusing this scanner's connection</b> (HTTP 403 — its network is blocked "
+                    f"for now). Scans pause for {pause // 60} h, then for longer while it lasts; commands still work. "
+                    "These are refused scans, not '0 deals'.")
+        elif rounds and any(o.status in ("ok", "partial") for o in outs):
+            self.db.set_setting(BLOCK_ROUNDS, 0)
+            self.db.set_setting(BLOCK_UNTIL, None)
+            if self.notifier:
+                self.notifier.send_text(f"✅ QuickCompare is reachable again after {rounds} blocked round(s); "
+                                        "scanning resumed.")
+
+    def block_status_text(self) -> str:
+        until = self.db.get_setting(BLOCK_UNTIL)
+        if not until or utcnow() >= datetime.fromisoformat(until):
+            return ""
+        return ("⛔ QuickCompare refused recent scans; scheduled scans paused until "
+                + datetime.fromisoformat(until).astimezone(IST).strftime("%I:%M %p IST"))
 
     def _scan_location(self, cfg: dict, loc: dict, trigger: str, baseline: bool) -> ScanOutcome:
         prev = self.db.last_scans(1, loc["id"])
@@ -153,7 +212,7 @@ class App:
         return out
 
     def _health_notice(self, loc, out, prev, trigger):
-        if not self.notifier:
+        if not self.notifier or out.status == "blocked":   # refused rounds: see _record_block
             return
         bad = out.status in ("failed", "location_failed")
         was_bad = prev is not None and prev["status"] in ("failed", "location_failed")

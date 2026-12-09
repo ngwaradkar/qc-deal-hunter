@@ -64,6 +64,7 @@
     "reverify_unchanged_hours": 6,
     "scan_timeout_minutes": 55,
     "retries": 3,
+    "parallel_locations": true,
     "extra_categories": [
       "tea",
       "coffee",

@@ -94,6 +94,9 @@ def load_static_config() -> dict:
     channel = os.getenv("QCDH_BROWSER_CHANNEL")
     if channel is not None:
         cfg["scanner"]["browser_channel"] = channel.strip() or None
+    parallel = os.getenv("QCDH_PARALLEL_LOCATIONS")
+    if parallel:
+        cfg["scanner"]["parallel_locations"] = parallel.strip().lower() not in ("0", "false", "no")
     days = os.getenv("QCDH_CATEGORY_OBS_DAYS")
     if days:
         cfg.setdefault("storage", {})["category_observation_days"] = int(days)

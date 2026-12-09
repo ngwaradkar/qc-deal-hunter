@@ -59,6 +59,11 @@ class ScanAborted(RuntimeError):
     pass
 
 
+class SiteBlocked(ScanAborted):
+    """QuickCompare refused the connection (HTTP 403, e.g. a CDN block of this
+    network). Retrying would only add requests, so the scan stops at once."""
+
+
 class BrowserSession:
     def __init__(self, location_id: str, scfg: dict, deadline: float | None = None):
         self.location_id = location_id
@@ -155,10 +160,14 @@ class BrowserSession:
                 self.navigations += 1
                 resp = self.page.goto(url, wait_until="domcontentloaded")
                 self.last_status = resp.status if resp is not None else None
+                if resp is not None and resp.status == 403:
+                    raise SiteBlocked(f"QuickCompare refused the connection: {self.describe_page()}")
                 if resp is not None and resp.status in (429, 503):
                     raise RuntimeError(f"HTTP {resp.status} (rate limited/unavailable)")
                 self.page.wait_for_timeout(settle_ms)
                 return self.page
+            except SiteBlocked:
+                raise
             except Exception as e:  # noqa: BLE001
                 last = e
                 backoff = (2 ** attempt) * 5

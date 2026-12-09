@@ -10,6 +10,8 @@ import logging
 import math
 from dataclasses import dataclass, field
 
+from scanner.browser import SiteBlocked
+
 log = logging.getLogger("scanner.location")
 
 
@@ -139,6 +141,8 @@ def ensure(session, loc: dict) -> LocationCheck:
     log.info("location not active (%s); selecting it", chk.problems)
     try:
         return set_location(session, loc)
+    except SiteBlocked:
+        raise
     except Exception as e:  # re-raised with what the site actually served
         first = str(e).strip().splitlines()[0] if str(e).strip() else ""
         raise RuntimeError(f"location setup failed: {type(e).__name__}: {first} | page: {session.describe_page()}") from e
