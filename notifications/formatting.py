@@ -52,7 +52,9 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
              f"<b>{esc(name)}</b> · {esc(c.get('pack_raw'))}" + (" (variable weight)" if pack and pack.approx else "")]
     hs = d.metrics.get("history_status")
     lines.append(f"<b>{rs(c.get('price'))}</b>  (MRP {rs(c.get('mrp'))})"
-                 + (f" · usual {rs(h.usual)}" if hs in ("genuine_drop", "usual_price") and h.usual else ""))
+                 + (f" · usual {rs(h.usual)}" if hs in ("genuine_drop", "usual_price") and h.usual else "")
+                 + (f" · was {rs(d.metrics.get('site_high'))} on {esc(d.metrics.get('site_high_date'))}"
+                    if hs == "site_drop" and d.metrics.get("site_high_date") else ""))
     lines.append(" · ".join([plat(c.get("platform"))]
                             + ([f"⏱ {esc(c['delivery_info'])}"] if c.get("delivery_info") else [])
                             + [f"📍 {esc(loc['label'])}"]))
@@ -60,6 +62,8 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
         hist = "📉 Lowest we've seen"
     elif hs == "genuine_drop":
         hist = f"📉 {d.metrics.get('drop_vs_usual_pct', 0):.0f}% below usual"
+    elif hs == "site_drop":
+        hist = f"📉 {d.metrics.get('drop_vs_usual_pct', 0):.0f}% below its 7-day high (QuickCompare history)"
     elif hs == "usual_price":
         hist = "📊 About its usual price"
     else:

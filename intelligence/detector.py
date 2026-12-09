@@ -109,7 +109,24 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
 
     need = float(cfg["history"]["genuine_drop_min_percent"])
     require_history = bool(cfg.get("alerts", {}).get("require_history", False))
-    if not hist.sufficient:
+    site = c.get("site_history") or {}
+    if not hist.sufficient and t.min_below_usual is not None and (site.get("max") or 0) > c["price"]:
+        # Our own history is too short: QuickCompare's Price History for this app on the
+        # product page (highest selling price in the last 7 days) is the earlier price.
+        drop_pct = (site["max"] - c["price"]) / site["max"] * 100
+        d.metrics.update(site_high=site["max"], site_high_date=site.get("max_date"),
+                         drop_vs_usual_pct=round(drop_pct, 2), drop_vs_usual_abs=round(site["max"] - c["price"], 2))
+        since = f"₹{site['max']:g} on {site.get('max_date')}" if site.get("max_date") else f"₹{site['max']:g}"
+        if drop_pct >= t.min_below_usual:
+            d.metrics["history_status"] = "site_drop"
+            d.status = "confirmed"
+            d.reasons = [f"{drop_pct:.1f}% below this app's 7-day high {since} (QuickCompare price history)"]
+        else:
+            d.metrics["history_status"] = "site_small_drop"
+            d.status = "rejected"
+            d.reasons = [(f"{t.label}: only {drop_pct:.1f}% below this app's 7-day high {since} on QuickCompare "
+                          f"(need ≥{t.min_below_usual:g}%)")]
+    elif not hist.sufficient:
         d.metrics["history_status"] = "insufficient"
         if t.min_below_usual is not None:
             d.status = "promising"

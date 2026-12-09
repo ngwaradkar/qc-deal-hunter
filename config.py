@@ -33,7 +33,7 @@ PLATFORM_ALIASES = {
     "instamart": ["instamart", "swiggy instamart", "swiggy"],
     "bigbasket": ["bigbasket", "bb now", "bbnow"],
     "flipkart_minutes": ["flipkart minutes", "minutes", "flipkart"],
-    "amazon_now": ["amazon now", "amazon"],
+    "amazon_now": ["amazon now", "amazon", "now"],   # "Now": its logo's alt text in Price History
     "jiomart": ["jiomart"],
     "milkbasket": ["milkbasket"],
     "dmart": ["dmart"],

@@ -148,6 +148,17 @@ class LocationScanner:
             if len(same) == 1:
                 self.db.link_listing(self.loc["id"], same[0]["platform"], origin["listing_key"],
                                      same[0]["product_key"], pp["qc_path"])
+        # Types that need a genuine drop (fresh, electronics & other) are judged with
+        # QuickCompare's own per-app price history when ours is still short.
+        if classify(full_name(canon_brand, canon), category, self.types).min_below_usual is not None \
+                and any(e["platform"] in self.enabled for e in group):
+            try:
+                site = extract.price_history(s.page)
+            except Exception as ex:  # noqa: BLE001 - optional evidence; the deal stays undecided without it
+                log.info("price history not read for %r: %s", canon[:60], str(ex).splitlines()[0][:120])
+                site = {}
+            for e in group:
+                e["site_history"] = site.get(e["platform"])
         # Capture real "View deal" links only for enabled platforms that look like candidates.
         for e in group:
             if e["platform"] in self.enabled:
@@ -189,11 +200,13 @@ class LocationScanner:
                 if d is not None and d >= self._good_level(c["name"], None, None):
                     wanted.append(c)
         first, later = self._plan([(DEALS_SOURCE, c) for c in wanted])
-        self.cov["deferred"] += len(later)  # deals cards can only be opened from this page
-        for i, (_, c) in enumerate(first):
+        # Cards still building our own history are opened too: a card alone never builds
+        # it, and the product page's QuickCompare price history can judge the drop.
+        queue = first + later
+        for i, (_, c) in enumerate(queue):
             if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
                 log.info("product page cap reached")
-                self.cov["deferred"] += len(first) - i
+                self.cov["deferred"] += len(queue) - i
                 break
             s.check_deadline()
             try:

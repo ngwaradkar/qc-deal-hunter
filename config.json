@@ -8,9 +8,9 @@
     "instamart": true,
     "bigbasket": true,
     "flipkart_minutes": true,
-    "amazon_now": false,
+    "amazon_now": true,
     "jiomart": false,
-    "milkbasket": false,
+    "milkbasket": true,
     "dmart": false
   },
   "hard_excluded_platforms": [
@@ -211,6 +211,8 @@
         "bowls",
         "spray",
         "shampoo",
+        "wipes",
+        "wipe",
         "soap",
         "lotion",
         "serum",

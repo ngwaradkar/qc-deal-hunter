@@ -231,6 +231,44 @@ def parse_product_card(raw: dict) -> dict:
     }
 
 
+# QuickCompare's Price History table on a product page: one row per app with its
+# lowest and highest selling price in the shown window (7 days by default) and the
+# dates. It renders only once scrolled into view.
+PRICE_HISTORY_JS = r"""
+() => { const t = [...document.querySelectorAll('table')].find(t => /Min Price/.test(t.innerText));
+  if (!t) return null;
+  return [...t.querySelectorAll('tr')].map(tr => [...tr.children].map(td => ({
+      text: td.innerText.trim().replace(/\n+/g, ' | '), imgs: [...td.querySelectorAll('img')].map(i => i.alt)}))); }
+"""
+_HIST_CELL = re.compile(r"₹\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*\|\s*([A-Z][a-z]{2} \d{1,2})")
+
+
+def parse_price_history(rows: list | None) -> dict[str, dict]:
+    """{platform: {min, min_date, max, max_date}} from the table rows; a row whose
+    app or prices cannot be read is left out."""
+    out: dict[str, dict] = {}
+    for row in rows or []:
+        if len(row) < 3:
+            continue
+        pid = next((canonical_platform(a) for a in row[0].get("imgs") or [] if canonical_platform(a)), None)
+        lo, hi = _HIST_CELL.search(row[1].get("text") or ""), _HIST_CELL.search(row[2].get("text") or "")
+        if pid and lo and hi:
+            out[pid] = {"min": float(lo.group(1).replace(",", "")), "min_date": lo.group(2),
+                        "max": float(hi.group(1).replace(",", "")), "max_date": hi.group(2)}
+    return out
+
+
+def price_history(page, timeout_ms: int = 6000) -> dict[str, dict]:
+    """Scroll the Price History section into view and read its table ({} if absent)."""
+    head = page.get_by_text("Price History", exact=True)
+    if not head.count():
+        return {}
+    head.first.scroll_into_view_if_needed(timeout=timeout_ms)
+    page.mouse.wheel(0, 600)
+    page.wait_for_selector("table:has-text('Min Price')", timeout=timeout_ms)
+    return parse_price_history(page.evaluate(PRICE_HISTORY_JS))
+
+
 def product_page(page) -> dict:
     raw = page.evaluate(PRODUCT_JS)
     path = re.sub(r"^https://quickcompare\.in", "", raw.get("url") or "")
