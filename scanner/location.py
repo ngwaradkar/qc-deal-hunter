@@ -137,4 +137,8 @@ def ensure(session, loc: dict) -> LocationCheck:
     if chk.ok:
         return chk
     log.info("location not active (%s); selecting it", chk.problems)
-    return set_location(session, loc)
+    try:
+        return set_location(session, loc)
+    except Exception as e:  # re-raised with what the site actually served
+        first = str(e).strip().splitlines()[0] if str(e).strip() else ""
+        raise RuntimeError(f"location setup failed: {type(e).__name__}: {first} | page: {session.describe_page()}") from e

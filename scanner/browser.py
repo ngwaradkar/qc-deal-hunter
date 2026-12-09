@@ -25,6 +25,16 @@ BLOCK_HOSTS = ("doubleclick.net", "googlesyndication.com", "google-analytics.com
                "pubmatic.com", "id5-sync.com", "crwdcntrl.net", "openx.net", "rtbhouse.com", "amazon-adsystem.com",
                "facebook.net", "adservice.google")
 
+# Failure diagnostics: words that identify a page that is not the normal site
+# (challenge, denial, outage). Only their presence is recorded, never page text.
+PAGE_MARKERS = ("captcha", "verify you are human", "are you a robot", "access denied", "forbidden", "blocked",
+                "too many requests", "rate limit", "maintenance", "just a moment", "cloudflare",
+                "something went wrong", "temporarily unavailable", "service unavailable", "try again later")
+PAGE_INFO_JS = """() => { const t = (document.body && document.body.innerText) || '';
+  return {title: document.title, path: location.pathname, headers: document.querySelectorAll('header').length,
+          buttons: document.querySelectorAll('header button').length, len: t.length,
+          text: t.slice(0, 20000).toLowerCase()}; }"""
+
 
 # Injected into every page of our own browser: an external (non-QuickCompare)
 # http(s) URL passed to window.open is recorded instead of opening a new tab.
@@ -60,6 +70,7 @@ class BrowserSession:
         self.page: Page | None = None
         self._last_nav = 0.0
         self.navigations = 0
+        self.last_status: int | None = None   # HTTP status of the last page navigation
 
     # ----- lifecycle -----
     def __enter__(self):
@@ -143,6 +154,7 @@ class BrowserSession:
             try:
                 self.navigations += 1
                 resp = self.page.goto(url, wait_until="domcontentloaded")
+                self.last_status = resp.status if resp is not None else None
                 if resp is not None and resp.status in (429, 503):
                     raise RuntimeError(f"HTTP {resp.status} (rate limited/unavailable)")
                 self.page.wait_for_timeout(settle_ms)
@@ -155,6 +167,20 @@ class BrowserSession:
                     self.restart()
                 time.sleep(backoff)
         raise RuntimeError(f"navigation to {path} failed: {last}")
+
+    def describe_page(self) -> str:
+        """Short, location-free description of the current page for failure records:
+        HTTP status, title, path, header presence and warning words (challenge,
+        denial, maintenance) in its text. Never raises."""
+        try:
+            info = self.page.evaluate(PAGE_INFO_JS)
+            text = info.get("text") or ""
+            marks = [m for m in PAGE_MARKERS if m in text]
+            return (f"HTTP {self.last_status}, title {str(info.get('title') or '')[:60]!r}, path {info.get('path')}, "
+                    f"header {info.get('headers')} ({info.get('buttons')} buttons), text {info.get('len')} chars, "
+                    f"markers {', '.join(marks) or 'none'}")
+        except Exception as e:  # noqa: BLE001
+            return f"page unreadable ({type(e).__name__})"
 
     def capture_outbound(self, click, timeout_s: float = 6.0) -> str | None:
         """Run `click` (QuickCompare's "Open in <app>" button) and return the shop

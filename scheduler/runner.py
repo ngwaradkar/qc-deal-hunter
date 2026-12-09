@@ -3,6 +3,7 @@ long-polling for commands in the main thread. Single instance enforced with
 an OS file lock; scans never overlap."""
 from __future__ import annotations
 
+import html
 import logging
 import os
 import sys
@@ -158,7 +159,7 @@ class App:
         was_bad = prev is not None and prev["status"] in ("failed", "location_failed")
         if bad and (not was_bad or trigger == "telegram"):
             why = "location could not be verified — no alerts were sent" if out.status == "location_failed" else "scan failed"
-            self.notifier.send_text(f"⚠️ <b>{loc['label']}</b>: {why}.\n{(out.error or '')[:300]}\n"
+            self.notifier.send_text(f"⚠️ <b>{loc['label']}</b>: {why}.\n{html.escape((out.error or '')[:300])}\n"
                                     "This is a failed scan, not '0 deals'.")
         elif not bad and was_bad:
             self.notifier.send_text(f"✅ <b>{loc['label']}</b>: scanning recovered ({out.status}).")
