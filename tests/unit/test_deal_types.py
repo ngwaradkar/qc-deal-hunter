@@ -136,3 +136,10 @@ def test_review_names(cfg, name, exp):
 
 def test_other_needs_genuine_drop(cfg):
     assert by_id(cfg, "other").min_below_usual == 30
+
+
+def test_search_term_can_rule_out_a_type(cfg):
+    # The same name is a cooking staple from a cooking-oil search, not from a hair-oil search.
+    assert kind(cfg, "Parachute Coconut Oil", "Cooking Oil") == "staple"
+    assert kind(cfg, "Parachute Coconut Oil", "hair oil") != "staple"
+    assert kind(cfg, "Amul Butter", "butter") == "staple"

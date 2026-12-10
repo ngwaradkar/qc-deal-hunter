@@ -1,5 +1,5 @@
 {
-  "_about": "Real QuickCompare listing names (brand + name, category or search term) seen at 50%+ off MRP in production scans on 7-8 Dec 2026, with the product type a person assigns. Reviewed by hand during the V3 audit. Expected: staple | packaged | fresh | other.",
+  "_about": "Real QuickCompare listing names (brand + name, category or search term) seen at 50%+ off MRP in production scans on 7-10 Dec 2026, with the product type a person assigns. Reviewed by hand during the V3 audit. Expected: staple | packaged | fresh | other.",
   "labels": [
     [
       "Society Tea",
@@ -604,6 +604,61 @@
     [
       "Oil Control Wipes With Neem Vitamin B3 | 30 Pulls",
       "Price drops",
+      "packaged"
+    ],
+    [
+      "Dabur Anmol Gold Pure Coconut Oil",
+      "hair oil",
+      "other"
+    ],
+    [
+      "Brillare 100% Natural Rosemary Oil",
+      "hair oil",
+      "other"
+    ],
+    [
+      "4700BC Butter Jumbo Popcorn",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Yogabar Protein Bar Coffee Rush",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "Alpino 10 GM Protein Coffee Wafer Bar",
+      "Price drops",
+      "packaged"
+    ],
+    [
+      "NH 10 Designs Tabletop 2 Tier Spice Rack",
+      "kitchen",
+      "other"
+    ],
+    [
+      "Natureland Organics Himalayan Pink Rock Salt",
+      "salt",
+      "staple"
+    ],
+    [
+      "Borges Extra Virgin Olive Oil",
+      "Cooking Oil",
+      "staple"
+    ],
+    [
+      "Elina Long Grain Rice",
+      "Rice",
+      "staple"
+    ],
+    [
+      "Little's Soft Cleansing Baby Wipes - Extra Thick",
+      "baby wipes",
+      "packaged"
+    ],
+    [
+      "Home One Compostable Garbage Bag Green",
+      "garbage bags",
       "packaged"
     ]
   ]
