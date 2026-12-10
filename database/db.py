@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS alerts (
   sent_at TEXT,
   error TEXT
 );
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- order of votes: the latest vote on a product wins
+  alert_id INTEGER NOT NULL UNIQUE,    -- one vote per alert message (a new tap replaces it)
+  vote INTEGER NOT NULL,               -- +1 👍 | -1 👎
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS listing_links (
   location_id TEXT NOT NULL,
   platform TEXT NOT NULL,
@@ -141,6 +147,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 
 # Candidates at/above their type's level, and what happened to them (NULL = scan predates V3).
+ALERT_CONTEXT_COLUMNS = (("product_key", "TEXT"), ("brand", "TEXT"), ("category", "TEXT"), ("price", "REAL"),
+                         ("name", "TEXT"))
 SCAN_COVERAGE_COLUMNS = ("candidates", "candidates_verified", "skipped_unchanged", "prescreened", "deferred", "not_found")
 
 
@@ -166,6 +174,10 @@ class Database:
                 c.execute("ALTER TABLE scan_categories ADD COLUMN best_discount REAL")
             if "family" not in {r[1] for r in c.execute("PRAGMA table_info(alerts)")}:
                 c.execute("ALTER TABLE alerts ADD COLUMN family TEXT")  # product name sans variant words
+            acols = {r[1] for r in c.execute("PRAGMA table_info(alerts)")}
+            for col, typ in ALERT_CONTEXT_COLUMNS:  # what was alerted, for 👍/👎 feedback
+                if col not in acols:
+                    c.execute(f"ALTER TABLE alerts ADD COLUMN {col} {typ}")
             scols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
             for col in SCAN_COVERAGE_COLUMNS:  # verification coverage, added in V3
                 if col not in scols:
@@ -457,11 +469,53 @@ class Database:
                              (fingerprint,)).fetchone() is not None
 
     def create_alert(self, fingerprint: str, key: str, reason: str, scan_id: int | None,
-                     family: str | None = None) -> int:
+                     family: str | None = None, *, product_key: str | None = None, brand: str | None = None,
+                     category: str | None = None, price: float | None = None, name: str | None = None) -> int:
         with self.conn() as c:
-            cur = c.execute("INSERT INTO alerts(fingerprint,key,reason,status,scan_id,created_at,family)"
-                            " VALUES(?,?,?,?,?,?,?)", (fingerprint, key, reason, "pending", scan_id, iso(), family))
+            cur = c.execute("INSERT INTO alerts(fingerprint,key,reason,status,scan_id,created_at,family,"
+                            "product_key,brand,category,price,name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (fingerprint, key, reason, "pending", scan_id, iso(), family,
+                             product_key, brand, category, price, name))
             return cur.lastrowid
+
+    def alert_by_id(self, alert_id: int) -> sqlite3.Row | None:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM alerts WHERE id=?", (alert_id,)).fetchone()
+
+    # ------------------------------------------------------------ 👍/👎 feedback
+    def record_feedback(self, alert_id: int, vote: int) -> dict | None:
+        """Store a vote on an alert (a later tap on the same alert replaces it).
+        Returns the alert, or None for an alert this database does not know."""
+        a = self.alert_by_id(alert_id)
+        if a is None or not a["product_key"]:
+            return None
+        with self.conn() as c:
+            c.execute("DELETE FROM feedback WHERE alert_id=?", (alert_id,))
+            c.execute("INSERT INTO feedback(alert_id,vote,at) VALUES(?,?,?)", (alert_id, 1 if vote > 0 else -1, iso()))
+        return dict(a)
+
+    _LATEST_VOTES = ("SELECT f.id, f.vote, f.at, a.product_key, a.brand, a.category, a.price, a.name FROM feedback f"
+                     " JOIN alerts a ON a.id=f.alert_id WHERE f.id IN (SELECT MAX(f2.id) FROM feedback f2"
+                     " JOIN alerts a2 ON a2.id=f2.alert_id GROUP BY a2.product_key)")
+
+    def latest_votes(self) -> list[sqlite3.Row]:
+        """Each product's latest vote, oldest first."""
+        with self.conn() as c:
+            return c.execute(self._LATEST_VOTES + " ORDER BY f.id").fetchall()
+
+    def is_muted(self, product_key: str, price: float | None) -> bool:
+        """👎 mutes a product until it is cheaper than when it was disliked."""
+        with self.conn() as c:
+            r = c.execute(self._LATEST_VOTES + " AND a.product_key=?", (product_key,)).fetchone()
+        return bool(r and r["vote"] < 0 and (price is None or r["price"] is None or price >= r["price"]))
+
+    def muted_products(self) -> list[sqlite3.Row]:
+        return [r for r in self.latest_votes() if r["vote"] < 0]
+
+    def unmute(self, product_key: str) -> bool:
+        with self.conn() as c:
+            return c.execute("DELETE FROM feedback WHERE vote < 0 AND alert_id IN"
+                             " (SELECT id FROM alerts WHERE product_key=?)", (product_key,)).rowcount > 0
 
     def recent_alert_families(self, location_id: str, since: str) -> list[str]:
         """Product families alerted (or possibly alerted) for a location since `since`."""

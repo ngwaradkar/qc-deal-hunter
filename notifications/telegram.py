@@ -82,43 +82,59 @@ class TelegramClient:
 
     # ------------------------------------------------------------- helpers
     @staticmethod
-    def keyboard(buttons: list[tuple[str, str]]) -> dict | None:
+    def keyboard(buttons: list[tuple[str, str]], feedback_id: int | None = None) -> dict | None:
+        """Link buttons one per row; with `feedback_id` (the alert's id) a 👍/👎 row whose
+        taps come back as callback data "fb:+:<id>" / "fb:-:<id>"."""
         rows = [[{"text": t, "url": u}] for t, u in buttons if u and u.startswith("https://")]
+        if feedback_id is not None:
+            rows.append([{"text": "👍", "callback_data": f"fb:+:{feedback_id}"},
+                         {"text": "👎", "callback_data": f"fb:-:{feedback_id}"}])
         return {"inline_keyboard": rows} if rows else None
 
-    def send_message(self, text: str, buttons: list[tuple[str, str]] | None = None, chat_id: str | None = None) -> SendResult:
+    def send_message(self, text: str, buttons: list[tuple[str, str]] | None = None, chat_id: str | None = None,
+                     feedback_id: int | None = None) -> SendResult:
         payload = {"chat_id": chat_id or self.chat_id, "text": text, "parse_mode": "HTML",
                    "link_preview_options": {"is_disabled": True}}
-        kb = self.keyboard(buttons or [])
+        kb = self.keyboard(buttons or [], feedback_id)
         if kb:
             payload["reply_markup"] = kb
         return self.call("sendMessage", payload)
 
-    def send_photo(self, photo_url: str, caption: str, buttons: list[tuple[str, str]] | None = None) -> SendResult:
+    def send_photo(self, photo_url: str, caption: str, buttons: list[tuple[str, str]] | None = None,
+                   feedback_id: int | None = None) -> SendResult:
         payload = {"chat_id": self.chat_id, "photo": photo_url, "caption": caption, "parse_mode": "HTML"}
-        kb = self.keyboard(buttons or [])
+        kb = self.keyboard(buttons or [], feedback_id)
         if kb:
             payload["reply_markup"] = kb
         return self.call("sendPhoto", payload)
 
-    def send_rich(self, text: str, buttons: list[tuple[str, str]], photo_url: str | None) -> SendResult:
+    def answer_callback(self, callback_id: str, text: str) -> SendResult:
+        # Telegram only accepts answers shortly after a tap; a late answer (GitHub runs) just fails.
+        return self.call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text}, max_attempts=1)
+
+    def set_buttons(self, chat_id, message_id: int, markup: dict) -> SendResult:
+        return self.call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id,
+                                                    "reply_markup": markup})
+
+    def send_rich(self, text: str, buttons: list[tuple[str, str]], photo_url: str | None,
+                  feedback_id: int | None = None) -> SendResult:
         """Photo + caption when an image URL is available and the caption fits;
         if Telegram definitively rejects the photo (4xx), fall back to text.
         An 'uncertain' photo send is never followed by a second message."""
         if photo_url and len(text) <= 1024:
-            res = self.send_photo(photo_url, text, buttons)
+            res = self.send_photo(photo_url, text, buttons, feedback_id)
             if res.status != "failed":
                 res.kind = "photo"
                 return res
             log.info("photo rejected (%s); sending text only", res.error)
-        return self.send_message(text, buttons)
+        return self.send_message(text, buttons, feedback_id=feedback_id)
 
     def get_me(self) -> dict:
         r = self._client.get(f"{self._base}/getMe")
         return r.json()
 
     def get_updates(self, offset: int | None, timeout: int = 30) -> list[dict]:
-        params = {"timeout": timeout, "allowed_updates": '["message"]'}
+        params = {"timeout": timeout, "allowed_updates": '["message","callback_query"]'}
         if offset is not None:
             params["offset"] = offset
         r = self._client.get(f"{self._base}/getUpdates", params=params,

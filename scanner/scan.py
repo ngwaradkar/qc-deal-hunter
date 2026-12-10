@@ -17,6 +17,7 @@ from config import EVIDENCE_DIR, enabled_platforms, running_in_ci
 from database.db import Database, iso
 from intelligence import dedup, detector, history
 from intelligence.deal_types import classify, load_types, min_good
+from intelligence.feedback import preference_bonus, prefs_from_votes
 from intelligence.matching import full_name, match, name_similarity, product_key
 from intelligence.units import mrp_discount, packs_equal, parse_pack
 from scanner import discovery, extract, location
@@ -428,7 +429,9 @@ class LocationScanner:
                     self.cov["prescreened"] += 1
                     continue
             first.append((cat, r))
-        first.sort(key=lambda cr: self._margin(*cr), reverse=True)
+        prefs = prefs_from_votes(self.db.latest_votes())  # 👍/👎: liked kinds are checked first
+        first.sort(key=lambda cr: self._margin(*cr) + preference_bonus(prefs, cr[1].get("brand"), cr[0].get("name")),
+                   reverse=True)
         later.sort(key=lambda x: (x[0], -self._margin(x[1], x[2])))
         return first, [(cat, r) for _, cat, r in later]
 
@@ -589,6 +592,12 @@ class LocationScanner:
                           # one QuickCompare product with no pack shown anywhere: the same single item
                           or (not p.get("pack_raw") and not c.get("pack_raw"))))]
         d = detector.evaluate(c, h, peers, self.cfg, self.enabled, now, True)
+        if d.score:
+            # 👍/👎 on similar deals (brand, search category) reorder qualifying deals; levels are unchanged.
+            bonus = preference_bonus(prefs_from_votes(self.db.latest_votes()), c.get("brand"), c.get("category"))
+            if bonus:
+                d.metrics["feedback_bonus"] = bonus
+                d.score = d.metrics["score"] = round(d.score + bonus, 1)
         return k, d, h, peers
 
     def _send(self, s, k: str, c: dict, d, h, peers, now: datetime, fresh: bool) -> str:
@@ -598,6 +607,9 @@ class LocationScanner:
         Returns sent | uncertain | failed | skipped | held | cap."""
         if self.alerts_sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
             return "cap"
+        if self.db.is_muted(c["product_key"], c["price"]):
+            log.info("alert for %s skipped: muted with 👎 (not cheaper than then)", c["name"])
+            return "skipped"
         state = self.db.get_alert_state(k)
         ok, reason = dedup.should_alert(dict(state) if state else None, c["price"], now, self.cfg)
         pack = parse_pack(c.get("pack_raw"))
@@ -634,8 +646,10 @@ class LocationScanner:
                          None if not again else (again.get("price"), again.get("mrp"), again.get("in_stock")))
                 return "held"
             c = {**c, "observed_at": iso()}  # verified-at = the re-check time
-        alert_id = self.db.create_alert(fp, k, reason, self.scan_id, fam)
-        result = self.notifier.send_deal(c, d, h, peers, self.loc, reason)
+        alert_id = self.db.create_alert(fp, k, reason, self.scan_id, fam, product_key=c["product_key"],
+                                        brand=c.get("brand"), category=c.get("category"), price=c["price"],
+                                        name=c.get("name"))
+        result = self.notifier.send_deal(c, d, h, peers, self.loc, reason, alert_id=alert_id)
         self.db.update_alert(alert_id, status=result.status, message_id=result.message_id,
                              sent_at=iso() if result.status == "sent" else None, error=result.error)
         if result.status in ("sent", "uncertain"):

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from config import IST, PLATFORM_DISPLAY, canonical_platform, enabled_platforms
 from intelligence.deal_types import load_types
+from intelligence.feedback import prefs_from_votes
 from notifications.formatting import deal_line, esc, ist, plat, rs
 
 log = logging.getLogger("notifications.commands")
@@ -16,14 +18,18 @@ COMMANDS = [
     ("scan", "Run a scan now"), ("status", "Scanner health and last scans"), ("history", "Price history: /history amul ghee"),
     ("location", "Locations: /location, /location enable|disable <id>"), ("threshold", "Deal levels by product type; /threshold 75 sets electronics & other"),
     ("interval", "Show/set scan interval minutes: /interval 60"), ("platforms", "Show/toggle: /platforms disable zepto"),
+    ("feedback", "Your 👍/👎 on alerts and muted products"), ("unmute", "Alert a muted product again: /unmute 1"),
     ("pause", "Pause scheduled scans"), ("resume", "Resume scheduled scans"), ("help", "List commands"),
 ]
+FEEDBACK_TAP = re.compile(r"fb:([+-]):(\d+)")
 
 
 def authorized(update: dict, chat_id: str | None, allowed_users: frozenset[str]) -> bool:
-    msg = update.get("message") or {}
+    """A command message, or a button tap on one of the bot's messages, from the configured chat."""
+    tap = update.get("callback_query")
+    msg = (tap.get("message") if tap else update.get("message")) or {}
     chat = str((msg.get("chat") or {}).get("id", ""))
-    user = str((msg.get("from") or {}).get("id", ""))
+    user = str(((tap or msg).get("from") or {}).get("id", ""))
     if not chat_id or chat != str(chat_id):
         return False
     return (not allowed_users) or user in allowed_users
@@ -47,6 +53,9 @@ class CommandHandler:
             log.warning("ignored message from unauthorized chat=%s user=%s",
                         (msg.get("chat") or {}).get("id"), (msg.get("from") or {}).get("id"))
             return None
+        if update.get("callback_query"):
+            self._on_tap(update["callback_query"])
+            return None
         cmd, args = parse_command((update.get("message") or {}).get("text", ""))
         if not cmd:
             return None
@@ -58,6 +67,52 @@ class CommandHandler:
         except Exception as e:  # noqa: BLE001
             log.exception("command %s failed", cmd)
             return f"Command failed: {esc(e)}"
+
+    # ------------------------------------------------------------------ 👍/👎
+    def _on_tap(self, tap: dict) -> None:
+        m = FEEDBACK_TAP.fullmatch(tap.get("data") or "")
+        client = self.app.client
+        if not m or client is None:
+            return
+        vote, alert_id = (1 if m[1] == "+" else -1), int(m[2])
+        a = self.app.db.record_feedback(alert_id, vote)
+        if a is None:
+            client.answer_callback(tap["id"], "That alert is no longer on record.")
+            return
+        name = a["name"] or "this product"
+        client.answer_callback(tap["id"], (f"👍 Noted: deals like {name} will come first."[:200] if vote > 0 else
+                                           f"👎 Noted: I won't alert {name} again unless it drops below "
+                                           f"{rs(a['price'])}."[:200]))
+        msg = tap.get("message") or {}
+        if msg.get("chat") and msg.get("message_id"):
+            rows = [row for row in (msg.get("reply_markup") or {}).get("inline_keyboard", [])
+                    if not any(str(b.get("callback_data", "")).startswith("fb:") for b in row)]
+            rows.append([{"text": "👍 Liked ✓" if vote > 0 else "👍", "callback_data": f"fb:+:{alert_id}"},
+                         {"text": "👎 Not for me ✓" if vote < 0 else "👎", "callback_data": f"fb:-:{alert_id}"}])
+            client.set_buttons(msg["chat"]["id"], msg["message_id"], {"inline_keyboard": rows})
+
+    def cmd_feedback(self, args):
+        muted = self.app.db.muted_products()
+        prefs = prefs_from_votes(self.app.db.latest_votes())
+        lines = ["<b>👍/👎 feedback</b> (discount levels are never changed by it)"]
+        liked = [f"{esc(v)} ({k})" for (k, v), n in sorted(prefs.items()) if n > 0]
+        disliked = [f"{esc(v)} ({k})" for (k, v), n in sorted(prefs.items()) if n < 0]
+        lines.append("Shown first: " + (", ".join(liked) or "nothing yet"))
+        lines.append("Shown last: " + (", ".join(disliked) or "nothing yet"))
+        lines.append("\n<b>Muted products</b> (alerted again only when cheaper):" if muted else "\nNo muted products.")
+        lines += [f"{i}. {esc(r['brand'] + ' ' if r['brand'] else '')}{esc(r['name'])} — muted at {rs(r['price'])}"
+                  for i, r in enumerate(muted, 1)]
+        if muted:
+            lines.append("Send /unmute &lt;number&gt; to alert one again.")
+        return "\n".join(lines)
+
+    def cmd_unmute(self, args):
+        muted = self.app.db.muted_products()
+        if not args or not args[0].isdigit() or not 1 <= int(args[0]) <= len(muted):
+            return "Send /unmute &lt;number&gt; with a number from /feedback." if muted else "No muted products."
+        r = muted[int(args[0]) - 1]
+        self.app.db.unmute(r["product_key"])
+        return f"🔔 Unmuted {esc(r['name'])}: it can be alerted again."
 
     # ------------------------------------------------------------------
     def cmd_start(self, args):

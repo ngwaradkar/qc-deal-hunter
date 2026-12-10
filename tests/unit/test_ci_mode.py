@@ -60,7 +60,7 @@ class _FakeNotifier:
     def __init__(self):
         self.sent = []
 
-    def send_deal(self, c, d, h, peers, loc, reason):
+    def send_deal(self, c, d, h, peers, loc, reason, alert_id=None):
         from notifications.telegram import SendResult
         self.sent.append((c["name"], reason))
         return SendResult("sent", 1, None)

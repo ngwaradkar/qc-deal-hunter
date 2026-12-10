@@ -8,6 +8,9 @@
 - Alert-state and family lookups match the location id exactly (an `_` in an id acted as a wildcard).
 - Reopening a category list to click a listing stops once the list ends: QuickCompare lists change between loads, and a listing absent from the reloaded list used to cost about 37 s of scrolling. Category product-page checks: 15.2 to 7.4 min in a live run (`reports/PERFORMANCE_COMPARISON.md`).
 
+### Added
+- 👍/👎 buttons under every alert. 👎 mutes that product until it is cheaper than when you tapped; votes on a brand or search category add or remove up to 10 score points, so similar deals are checked and alerted first or last when a scan has more than it can send. The tapped button shows a ✓ (on GitHub the tap is picked up by the next run). `/feedback` lists your preferences and muted products, `/unmute <n>` alerts one again. Discount levels are never changed by feedback.
+
 ### Changed
 - Product types: a listing's search term can rule out a type ("hair oil", "kitchen", "deodorant" and other non-food searches are never daily staples), popcorn, protein bars and wafers are packaged snacks, and racks, organisers, containers and dispensers are non-food. Hair oils, popcorn, protein bars and a spice rack were judged at the 50% staple level.
 - Product pages checked per scan: 60 → 100 (`scanner.max_product_pages_per_scan`); with more apps and categories, about 100 candidates per location were left for later scans. 22 more everyday categories are searched (salt, besan, honey, pasta, frozen food, chicken, hair oil, deodorant, sanitary pads, batteries and others); category limit 90 → 100.
