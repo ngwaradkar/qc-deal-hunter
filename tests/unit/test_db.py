@@ -185,16 +185,15 @@ def test_pending_listings_best_margin_first(tmp_path):
     pending = [(cat, {**row, "listing_key": "m", "name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 22.0}),
                (cat, {**row, "listing_key": "t", "name": "Toned Milk", "brand": "Amul", "mrp": 32.0, "price": 12.0}),
                (cat, {**row, "listing_key": "c", "name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 6.0})]
-    first, later = sc._plan(pending)
-    # milk +12.5 over its 50% level, chips +5 over 65%; the mouse needs price history first
-    assert [r["name"] for _, r in first] == ["Toned Milk", "Lay's Chips"]
-    assert [r["name"] for _, r in later] == ["Wireless Mouse"]
+    queue = sc._plan(pending)
+    # milk +12.5 over its 50% level, chips +5 over 65%, mouse +3 over 75%: no-history
+    # listings are ordered with the rest (the product page's price table can prove a drop)
+    assert [r["name"] for _, r in queue] == ["Toned Milk", "Lay's Chips", "Wireless Mouse"]
     assert sc.cov["candidates"] == 3
 
 
 def _plan_one(sc, r, cat=None):
-    first, later = sc._plan([(cat or {"name": None}, r)])
-    return "first" if first else "later" if later else "skipped"
+    return "first" if sc._plan([(cat or {"name": None}, r)]) else "skipped"
 
 
 def _row(**kw):
@@ -242,7 +241,7 @@ def test_plan_prescreens_permanent_gadget_discounts_with_listing_history(tmp_pat
     mouse = _row(listing_key="mouse", name="Wireless Mouse", brand=None, mrp=999.0, price=99.0)
     assert _plan_one(sc, mouse) == "skipped" and sc.cov["prescreened"] == 1
     assert _plan_one(sc, {**mouse, "price": 49.0}) == "first"      # a genuine drop below its usual price
-    assert _plan_one(sc, {**mouse, "listing_key": "new"}) == "later"  # no history yet: only if budget is left
+    assert _plan_one(sc, {**mouse, "listing_key": "new"}) == "first"  # no history yet: its price table decides
 
 
 # ---------------------------------------------------------------- V3: listing <-> product page identity

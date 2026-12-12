@@ -74,3 +74,14 @@ def test_own_history_beats_site_table():
 
 def test_require_history_off_keeps_mrp_only():
     assert _eval(_staple(), _hist(), require=False).status == "confirmed"
+
+
+def test_product_page_price_table_is_read_for_every_type_needing_a_drop(tmp_path):
+    from database.db import Database
+    from scanner.scan import LocationScanner
+    on = LocationScanner(Database(tmp_path / "a.sqlite3"), _cfg(True), {"id": "l", "label": "L"}, "test")
+    off = LocationScanner(Database(tmp_path / "b.sqlite3"), _cfg(False), {"id": "l", "label": "L"}, "test")
+    assert on._needs_drop_evidence("bb Royal Singara Flour", "Atta")
+    assert on._needs_drop_evidence("Lay's Classic Chips", "chips")
+    assert not off._needs_drop_evidence("bb Royal Singara Flour", "Atta")
+    assert off._needs_drop_evidence("Wireless Mouse", "mouse")      # electronics always need a drop

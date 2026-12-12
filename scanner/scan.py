@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from config import EVIDENCE_DIR, enabled_platforms, running_in_ci
 from database.db import Database, iso
 from intelligence import dedup, detector, history
-from intelligence.deal_types import classify, load_types, min_good
+from intelligence.deal_types import classify, load_types, min_good, required_drop
 from intelligence.feedback import preference_bonus, prefs_from_votes
 from intelligence.matching import full_name, match, name_similarity, product_key
 from intelligence.units import mrp_discount, packs_equal, parse_pack
@@ -149,9 +149,9 @@ class LocationScanner:
             if len(same) == 1:
                 self.db.link_listing(self.loc["id"], same[0]["platform"], origin["listing_key"],
                                      same[0]["product_key"], pp["qc_path"])
-        # Types that need a genuine drop (fresh, electronics & other) are judged with
-        # QuickCompare's own per-app price history when ours is still short.
-        if classify(full_name(canon_brand, canon), category, self.types).min_below_usual is not None \
+        # Deals that need a genuine drop are judged with QuickCompare's own per-app
+        # price history when ours is still short.
+        if self._needs_drop_evidence(full_name(canon_brand, canon), category) \
                 and any(e["platform"] in self.enabled for e in group):
             try:
                 site = extract.price_history(s.page)
@@ -200,10 +200,7 @@ class LocationScanner:
                 # Only cards that reach their product type's level are worth a product-page visit.
                 if d is not None and d >= self._good_level(c["name"], None, None):
                     wanted.append(c)
-        first, later = self._plan([(DEALS_SOURCE, c) for c in wanted])
-        # Cards still building our own history are opened too: a card alone never builds
-        # it, and the product page's QuickCompare price history can judge the drop.
-        queue = first + later
+        queue = self._plan([(DEALS_SOURCE, c) for c in wanted])
         for i, (_, c) in enumerate(queue):
             if self.product_pages >= self.scfg["max_product_pages_per_scan"]:
                 log.info("product page cap reached")
@@ -369,8 +366,7 @@ class LocationScanner:
             if g not in seen_groups:
                 seen_groups.add(g)
                 unique.append((cat, r))
-        first, later = self._plan(unique)
-        queue = first + later  # alertable candidates first; the rest only while the budget lasts
+        queue = self._plan(unique)  # best margin first, while the page budget lasts
         for i, (cat, r) in enumerate(queue):
             if self.product_pages >= self.scfg["max_product_pages_per_scan"] or self._out_of_time(s):
                 self.cov["deferred"] += len(queue) - i
@@ -393,20 +389,24 @@ class LocationScanner:
         d = mrp_discount(r.get("mrp"), r.get("price"))
         return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat.get("name"))
 
-    def _plan(self, cands: list[tuple[dict, dict]]) -> tuple[list, list]:
-        """Decide which candidate listings get a product-page visit.
+    def _needs_drop_evidence(self, name: str, category: str | None) -> bool:
+        """Whether this listing's type needs a genuine price drop (`required_drop`)."""
+        return required_drop(classify(name, category, self.types), self.cfg) is not None
+
+    def _plan(self, cands: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
+        """Decide which candidate listings get a product-page visit, best margin first
+        (👍/👎 feedback moves similar listings up or down).
 
         Skipped: listings whose price, MRP and stock are unchanged since a product-page
         check within `reverify_unchanged_hours` that settled them (below level, rejected,
-        promising, or alerted). Pre-screened out: types that need a genuine drop (fresh,
-        electronics & other) whose own listing history already shows the price is not
-        far enough below usual. Returns (first, later): `first` can alert, best margin
-        first; `later` still lacks the history to judge (only builds the promising list),
-        least recently checked first."""
+        promising, or alerted). Pre-screened out: types that need a genuine drop whose own
+        listing history already shows the price is not far enough below usual. Listings
+        without enough history of their own are kept: the product page's QuickCompare
+        price table can prove the drop."""
         now = datetime.now(timezone.utc)
         hcfg = self.cfg["history"]
         hours = float(self.scfg.get("reverify_unchanged_hours", 6))
-        first, later = [], []
+        queue = []
         for cat, r in cands:
             self.cov["candidates"] += 1
             plat, key = r["platform"], r["listing_key"]
@@ -417,23 +417,20 @@ class LocationScanner:
                 self.unchanged_states.add(dedup.state_key(link["page_key"], plat, self.loc["id"]))
                 continue
             t = classify(" ".join(x for x in (r.get("brand"), r["name"]) if x), cat.get("name"), self.types)
-            if t.min_below_usual is not None:
+            need = required_drop(t, self.cfg)
+            if need is not None:
                 prior = [dict(x) for x in self.db.history(self.loc["id"], plat,
                                                           self.db.identity_keys(self.loc["id"], plat, key),
                                                           self.scan_id, since=iso(now - timedelta(days=30)))]
                 h = history.compute(prior, r.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
-                if not h.sufficient:
-                    later.append((link["verified_at"] if link and link["verified_at"] else "", cat, r))
-                    continue
-                if -(h.change_vs_usual_pct or 0.0) < t.min_below_usual:
+                if h.sufficient and -(h.change_vs_usual_pct or 0.0) < need:
                     self.cov["prescreened"] += 1
                     continue
-            first.append((cat, r))
+            queue.append((cat, r))
         prefs = prefs_from_votes(self.db.latest_votes())  # 👍/👎: liked kinds are checked first
-        first.sort(key=lambda cr: self._margin(*cr) + preference_bonus(prefs, cr[1].get("brand"), cr[0].get("name")),
+        queue.sort(key=lambda cr: self._margin(*cr) + preference_bonus(prefs, cr[1].get("brand"), cr[0].get("name")),
                    reverse=True)
-        later.sort(key=lambda x: (x[0], -self._margin(x[1], x[2])))
-        return first, [(cat, r) for _, cat, r in later]
+        return queue
 
     def _out_of_time(self, s) -> bool:
         try:
