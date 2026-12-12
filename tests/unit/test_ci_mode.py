@@ -71,6 +71,7 @@ def test_alert_sent_immediately_and_not_repeated_at_end(tmp_path):
     from scanner.scan import LocationScanner, ScanOutcome
     db = Database(tmp_path / "t.sqlite3")
     cfg = copy.deepcopy(config.load_static_config())
+    cfg["alerts"]["require_history"] = False   # alert mechanics, not deal proof
     cfg["paused"] = False
     loc = {"id": "test_loc", "label": "Sample Tower", "enabled": True}
     n = _FakeNotifier()
@@ -99,6 +100,7 @@ def test_no_immediate_alert_in_baseline_mode(tmp_path):
     from scanner.scan import LocationScanner
     db = Database(tmp_path / "t.sqlite3")
     cfg = copy.deepcopy(config.load_static_config())
+    cfg["alerts"]["require_history"] = False   # alert mechanics, not deal proof
     n = _FakeNotifier()
     sc = LocationScanner(db, cfg, {"id": "l", "label": "L", "enabled": True}, "test", notifier=n, baseline=True)
     sc._alert_now(None, [{"platform": "bigbasket", "observation_id": 1}])
@@ -124,6 +126,7 @@ def test_one_alert_per_product_family(tmp_path):
     from scanner.scan import LocationScanner, ScanOutcome
     db = Database(tmp_path / "t.sqlite3")
     cfg = copy.deepcopy(config.load_static_config())
+    cfg["alerts"]["require_history"] = False   # alert mechanics, not deal proof
     cfg["paused"] = False
     loc = {"id": "test_loc", "label": "Sample Tower", "enabled": True}
     n = _FakeNotifier()

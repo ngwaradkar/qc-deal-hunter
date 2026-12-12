@@ -202,7 +202,9 @@ def _milk(name="Taaza Toned Milk", brand="Amul", mrp=32.0, price=16.0, pack="500
             for i, p in enumerate(prior)]
     h = history.compute(rows, price, NOW_T, 3, 12)
     peers = list(peers)
-    d = detector.evaluate(c, h, peers, load_static_config(), {"zepto", "blinkit"}, NOW_T, True)
+    cfg = load_static_config()
+    cfg["alerts"]["require_history"] = False   # message format, not deal proof, is tested here
+    d = detector.evaluate(c, h, peers, cfg, {"zepto", "blinkit"}, NOW_T, True)
     return c, d, h, peers
 
 

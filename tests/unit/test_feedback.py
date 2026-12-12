@@ -157,6 +157,7 @@ def _candidate(sc, price=40.0, pk="pk1"):
 def _scanner(db):
     from scanner.scan import LocationScanner
     cfg = copy.deepcopy(config.load_static_config())
+    cfg["alerts"]["require_history"] = False   # alert mechanics, not deal proof
     n = _Notifier()
     sc = LocationScanner(db, cfg, {"id": "l", "label": "L", "enabled": True}, "test", notifier=n)
     sc.scan_id = db.start_scan("l", "test")
