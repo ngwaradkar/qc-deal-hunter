@@ -51,7 +51,14 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
     lines = [f"<b>{head} · {d.discount_pct:.0f}% off · score {score:.0f}</b>",
              f"<b>{esc(name)}</b> · {esc(c.get('pack_raw'))}" + (" (variable weight)" if pack and pack.approx else "")]
     hs = d.metrics.get("history_status")
-    lines.append(f"<b>{rs(c.get('price'))}</b>  (MRP {rs(c.get('mrp'))})"
+    mrp, note = d.metrics.get("mrp_used", c.get("mrp")), d.metrics.get("mrp_note")
+    if note == "missing":
+        mrp_text = f"MRP {rs(mrp)} on other apps"
+    elif note:
+        mrp_text = f"MRP {rs(mrp)}; {plat(c.get('platform'))} lists {rs(d.metrics.get('mrp_listed'))}"
+    else:
+        mrp_text = f"MRP {rs(mrp)}"
+    lines.append(f"<b>{rs(c.get('price'))}</b>  ({mrp_text})"
                  + (f" · usual {rs(h.usual)}" if hs in ("genuine_drop", "usual_price") and h.usual else "")
                  + (f" · was {rs(d.metrics.get('site_high'))} on {esc(d.metrics.get('site_high_date'))}"
                     if hs == "site_drop" and d.metrics.get("site_high_date") else ""))

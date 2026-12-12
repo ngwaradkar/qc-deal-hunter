@@ -11,7 +11,7 @@ from statistics import median
 
 from .deal_types import classify, deal_score, load_types, required_drop, tier
 from .history import HistoryStats
-from .units import best_before, mrp_discount, packs_equal, parse_pack
+from .units import best_before, mrp_discount, packs_equal, parse_pack, reference_mrp
 
 COUPON_WORDS = ("coupon", "promo code", "use code", "with code", "cart value", "on cart", "min order", "minimum order",
                 "add items worth", "bank offer", "cashback", "on orders above", "membership", "pass price", "with pass",
@@ -34,8 +34,16 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     observed_at, offer_text, verified_product_page, name_verified."""
     ver = cfg["verification"]
     reasons: list[str] = []
+    # A wrong MRP on this app (other apps agree on another) is replaced before anything is judged.
+    others = [p["mrp"] for p in peers if p.get("mrp") and p.get("platform") != c.get("platform")]
+    mrp, mrp_note = reference_mrp(c.get("mrp"), others, float(ver["mrp_max_ratio_vs_other_platforms"]))
+    listed_mrp = c.get("mrp")
+    if mrp_note:
+        c = {**c, "mrp": mrp}
     disc = mrp_discount(c.get("mrp"), c.get("price"))
     d = Decision(status="rejected", discount_pct=disc)
+    if mrp_note:
+        d.metrics.update(mrp_used=mrp, mrp_listed=listed_mrp, mrp_note=mrp_note)
     t = classify(" ".join(x for x in (c.get("brand"), c.get("name")) if x), c.get("category"), load_types(cfg))
     d.metrics["deal_type"] = t.id
 

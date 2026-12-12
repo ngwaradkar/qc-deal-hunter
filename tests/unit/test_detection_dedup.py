@@ -129,7 +129,8 @@ def test_inflated_mrp_rejected(cfg):
     peers = [{"platform": "blinkit", "mrp": 60.0, "price": 55.0, "in_stock": True},
              {"platform": "bigbasket", "mrp": 60.0, "price": 58.0, "in_stock": True}]
     d = detector.evaluate(obs(), hist_with([100] * 4), peers, cfg, ENABLED, NOW, True)
-    assert d.status == "rejected" and any("inflated" in r for r in d.reasons)
+    # two other apps agree on ₹60: the inflated MRP is replaced, and the real discount is too small
+    assert d.status != "confirmed" and d.metrics["mrp_note"] == "high" and d.metrics["mrp_used"] == 60.0
 
 
 def test_cross_platform_advantage(cfg):

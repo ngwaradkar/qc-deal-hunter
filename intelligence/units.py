@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from statistics import median
 
 _RUPEE = re.compile(r"₹\s*([0-9][0-9,]*(?:\.[0-9]+)?)")
 _UNIT_FACTORS = {
@@ -87,6 +88,26 @@ class Pack:
         if self.approx:
             return f"{_num(self.lo)}-{_num(self.hi)}{self.unit}"
         return f"{_num(self.qty)}{self.unit}"
+
+
+def reference_mrp(listed: float | None, others: list[float], max_ratio: float,
+                  agree: float = 1.1) -> tuple[float | None, str | None]:
+    """The MRP to judge a listing by. When at least two other apps agree on the same
+    product's MRP (within `agree`) and this app's MRP is missing or differs by more
+    than `max_ratio`, the agreed (median) MRP is used. Returns (mrp, note) with note
+    "low" | "high" | "missing" when replaced, else None. With fewer agreeing apps
+    nobody can tell which MRP is wrong, so the listed one stands."""
+    others = [o for o in others if o and o > 0]
+    if len(others) < 2 or max(others) > min(others) * agree:
+        return listed, None
+    ref = median(others)
+    if not listed or listed <= 0:
+        return ref, "missing"
+    if listed * max_ratio < ref:
+        return ref, "low"
+    if listed > ref * max_ratio:
+        return ref, "high"
+    return listed, None
 
 
 def _num(v: float) -> int | float:

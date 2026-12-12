@@ -19,7 +19,7 @@ from intelligence import dedup, detector, history
 from intelligence.deal_types import classify, load_types, min_good, required_drop
 from intelligence.feedback import preference_bonus, prefs_from_votes
 from intelligence.matching import full_name, match, name_similarity, product_key
-from intelligence.units import mrp_discount, packs_equal, parse_pack
+from intelligence.units import mrp_discount, packs_equal, parse_pack, reference_mrp
 from scanner import discovery, extract, location
 from scanner.browser import BrowserSession, ScanAborted, SiteBlocked
 
@@ -280,6 +280,7 @@ class LocationScanner:
                                   status="ok", groups_seen=len(groups), rows_seen=len(seen), site_summary=summary,
                                   best_discount=max(discs) if discs else 0.0)
         self.cat_ok += 1
+        correct_row_mrps(list(seen.values()), float(self.cfg["verification"]["mrp_max_ratio_vs_other_platforms"]))
         cands = []
         for r in seen.values():
             if r["platform"] not in self.enabled or not r.get("price"):
@@ -292,7 +293,7 @@ class LocationScanner:
                          "price": r["price"], "in_stock": r.get("in_stock"), "delivery_info": r.get("delivery_info"),
                          "unit_price_text": r.get("unit_price_text"), "image_url": r.get("image_url"),
                          "source": "category", "offer_text": r.get("row_text")})
-            d = mrp_discount(r.get("mrp"), r.get("price"))
+            d = mrp_discount(r.get("mrp_ref") or r.get("mrp"), r.get("price"))
             if r.get("in_stock") and d is not None and d >= self._good_level(r["name"], r.get("brand"), cat["name"]):
                 cands.append(r)
         return cands
@@ -386,7 +387,7 @@ class LocationScanner:
 
     def _margin(self, cat: dict, r: dict) -> float:
         """How far a listing's MRP discount exceeds its product type's Good level."""
-        d = mrp_discount(r.get("mrp"), r.get("price"))
+        d = mrp_discount(r.get("mrp_ref") or r.get("mrp"), r.get("price"))
         return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat.get("name"))
 
     def _needs_drop_evidence(self, name: str, category: str | None) -> bool:
@@ -764,6 +765,22 @@ class LocationScanner:
             self.db.record_verification(self.loc["id"], c["platform"], c["product_key"], price=c.get("price"),
                                         mrp=c.get("mrp"), in_stock=c.get("in_stock"), decision=decision,
                                         at=c.get("observed_at"))
+
+
+def correct_row_mrps(rows: list[dict], max_ratio: float) -> None:
+    """Set `mrp_ref` on list rows whose MRP is wrong or missing while at least two other
+    apps agree on the same product's (same name and pack) MRP (`units.reference_mrp`)."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in rows:
+        pack = parse_pack(r.get("pack_raw"))
+        key = ((r.get("brand") or "").lower(), (r.get("name") or "").lower(), pack.key if pack else r.get("pack_raw"))
+        groups.setdefault(key, []).append(r)
+    for same in groups.values():
+        for r in same:
+            others = [o.get("mrp") for o in same if o is not r and o.get("platform") != r.get("platform")]
+            ref, note = reference_mrp(r.get("mrp"), others, max_ratio)
+            if note:
+                r["mrp_ref"] = ref
 
 
 class LocationDrift(RuntimeError):
