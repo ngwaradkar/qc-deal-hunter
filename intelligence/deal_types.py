@@ -81,6 +81,18 @@ def classify(name: str | None, context: str | None, types: list[DealType], cfg: 
     return types[-1]
 
 
+def required_drop(t: DealType, cfg: dict) -> float | None:
+    """How far below its normal price (our 30-day usual, or the app's recent high on
+    QuickCompare) a deal of this type must be, in percent; None = the MRP discount
+    alone is enough. The only owner of this rule: a type's own `min_below_usual`,
+    else `history.genuine_drop_min_percent` when `alerts.require_history` is on."""
+    if t.min_below_usual is not None:
+        return t.min_below_usual
+    if cfg.get("alerts", {}).get("require_history"):
+        return float(cfg["history"]["genuine_drop_min_percent"])
+    return None
+
+
 def tier(discount: float | None, t: DealType) -> str | None:
     if discount is None or discount < t.good:
         return None

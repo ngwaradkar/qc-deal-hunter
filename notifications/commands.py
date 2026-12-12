@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from config import IST, PLATFORM_DISPLAY, canonical_platform, enabled_platforms
-from intelligence.deal_types import load_types
+from intelligence.deal_types import load_types, required_drop
 from intelligence.feedback import prefs_from_votes
 from notifications.formatting import deal_line, esc, ist, plat, rs
 
@@ -121,9 +121,10 @@ class CommandHandler:
                 "Delivery fees and the final payable amount are not shown by QuickCompare.\n\n" + self.cmd_help(args))
 
     def _levels(self) -> str:
+        cfg = self.app.cfg()
         return "\n".join(f"• {esc(t.label)}: {t.good:g}% off MRP (hot {t.hot:g}%, steal {t.steal:g}%)"
-                         + (f", and ≥{t.min_below_usual:g}% below its usual price" if t.min_below_usual else "")
-                         for t in load_types(self.app.cfg()))
+                         + (f", and ≥{drop:g}% below its usual price" if (drop := required_drop(t, cfg)) else "")
+                         for t in load_types(cfg))
 
     def cmd_help(self, args):
         return "\n".join(f"/{c} — {esc(d)}" for c, d in COMMANDS)

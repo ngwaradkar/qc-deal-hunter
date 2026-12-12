@@ -1,14 +1,15 @@
 """Deal qualification. A listing is a *confirmed* (alertable) deal when every
-verification check passes. Our own price history is reported with each deal
-(insufficient / genuine drop / usual price). With `alerts.require_history`
-true, only genuine drops are confirmed and the rest go to *promising*."""
+verification check passes, and, for types with a required drop (see
+`deal_types.required_drop`), the price is far enough below its normal price:
+our 30-day history when sufficient, else QuickCompare's 7-day price table.
+Without either, such a deal is *promising* (listed, not alerted)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from .deal_types import classify, deal_score, load_types, tier
+from .deal_types import classify, deal_score, load_types, required_drop, tier
 from .history import HistoryStats
 from .units import best_before, mrp_discount, packs_equal, parse_pack
 
@@ -108,16 +109,16 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         return d
 
     need = float(cfg["history"]["genuine_drop_min_percent"])
-    require_history = bool(cfg.get("alerts", {}).get("require_history", False))
+    need_drop = required_drop(t, cfg)   # None: the MRP discount alone qualifies
     site = c.get("site_history") or {}
-    if not hist.sufficient and t.min_below_usual is not None and (site.get("max") or 0) > c["price"]:
+    if not hist.sufficient and need_drop is not None and (site.get("max") or 0) > c["price"]:
         # Our own history is too short: QuickCompare's Price History for this app on the
         # product page (highest selling price in the last 7 days) is the earlier price.
         drop_pct = (site["max"] - c["price"]) / site["max"] * 100
         d.metrics.update(site_high=site["max"], site_high_date=site.get("max_date"),
                          drop_vs_usual_pct=round(drop_pct, 2), drop_vs_usual_abs=round(site["max"] - c["price"], 2))
         since = f"₹{site['max']:g} on {site.get('max_date')}" if site.get("max_date") else f"₹{site['max']:g}"
-        if drop_pct >= t.min_below_usual:
+        if drop_pct >= need_drop:
             d.metrics["history_status"] = "site_drop"
             d.status = "confirmed"
             d.reasons = [f"{drop_pct:.1f}% below this app's 7-day high {since} (QuickCompare price history)"]
@@ -125,15 +126,12 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
             d.metrics["history_status"] = "site_small_drop"
             d.status = "rejected"
             d.reasons = [(f"{t.label}: only {drop_pct:.1f}% below this app's 7-day high {since} on QuickCompare "
-                          f"(need ≥{t.min_below_usual:g}%)")]
+                          f"(need ≥{need_drop:g}%)")]
     elif not hist.sufficient:
         d.metrics["history_status"] = "insufficient"
-        if t.min_below_usual is not None:
+        if need_drop is not None:
             d.status = "promising"
             d.reasons = [f"{t.label}: needs price history to judge ({hist.note})"]
-        elif require_history:
-            d.status = "promising"
-            d.reasons = [hist.note]
         else:
             d.status = "confirmed"
             d.reasons = [f"verified {disc:.1f}% below MRP; {hist.note}"]
@@ -141,16 +139,14 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         drop_pct = -(hist.change_vs_usual_pct or 0.0)
         d.metrics["drop_vs_usual_pct"] = round(drop_pct, 2)
         d.metrics["drop_vs_usual_abs"] = round(hist.usual - c["price"], 2) if hist.usual else None
-        if t.min_below_usual is not None and drop_pct < t.min_below_usual:
+        if need_drop is not None and drop_pct < need_drop:
+            d.metrics["history_status"] = "usual_price"
             d.status = "rejected"
-            d.reasons = [f"{t.label}: only {drop_pct:.1f}% below usual ₹{hist.usual:g} (need ≥{t.min_below_usual:g}%)"]
+            d.reasons = [f"{t.label}: only {drop_pct:.1f}% below usual ₹{hist.usual:g} (need ≥{need_drop:g}%)"]
         elif drop_pct >= need:
             d.metrics["history_status"] = "genuine_drop"
             d.status = "confirmed"
             d.reasons = [f"{drop_pct:.1f}% below usual ₹{hist.usual:g} (30-day median of {hist.count} obs)"]
-        elif require_history:
-            d.status = "rejected"
-            d.reasons = [f"not a genuine drop: {drop_pct:.1f}% vs usual ₹{hist.usual:g} (need ≥{need:g}%)"]
         else:
             d.metrics["history_status"] = "usual_price"
             d.status = "confirmed"

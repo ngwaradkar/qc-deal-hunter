@@ -15,6 +15,7 @@ ENABLED = {"blinkit", "zepto", "instamart", "bigbasket", "flipkart_minutes"}
 def cfg():
     c = copy.deepcopy(load_static_config())
     c["paused"] = False
+    c["alerts"]["require_history"] = False   # tests below set it on where they need it
     return c
 
 
@@ -79,7 +80,7 @@ def test_usual_price_is_labelled_not_hidden(cfg):
 def test_not_genuine_drop_when_history_required(cfg):
     cfg["alerts"]["require_history"] = True
     d = detector.evaluate(obs(), hist_with([40, 41, 40, 40]), [], cfg, ENABLED, NOW, True)
-    assert d.status == "rejected" and "not a genuine drop" in d.reasons[0]
+    assert d.status == "rejected" and "below usual" in d.reasons[0]
 
 
 def test_genuine_drop_labelled(cfg):
