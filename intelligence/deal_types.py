@@ -27,6 +27,7 @@ class DealType:
     exclude: tuple[str, ...] = ()
     name_only: bool = False       # only the product name can select this type, never the search term
     exclude_context: tuple[str, ...] = ()   # category/search terms whose listings are never this type ("hair oil")
+    own_history_only: bool = False  # only our own tracked prices prove a drop, not QuickCompare's 7-day high
 
 
 def load_types(cfg: dict) -> list[DealType]:
@@ -37,7 +38,9 @@ def load_types(cfg: dict) -> list[DealType]:
     for e in cfg.get("deal_types", []):
         if e["id"] == "other":
             continue
-        out.append(_make({**e, "exclude": tuple(e.get("exclude", ())) + non_food}, float(e["good"])))
+        # Gadget types (`"non_food": true`) are made of those words, so they keep their own excludes only.
+        ex = tuple(e.get("exclude", ())) + (() if e.get("non_food") else non_food)
+        out.append(_make({**e, "exclude": ex}, float(e["good"])))
     other = next((e for e in cfg.get("deal_types", []) if e["id"] == "other"),
                  {"id": "other", "label": "Other", "hot": 85, "steal": 90})
     out.append(_make(other, float(cfg["threshold_percent"])))
@@ -49,7 +52,7 @@ def _make(e: dict, good: float) -> DealType:
     return DealType(e["id"], e.get("label", e["id"]), good, hot, max(float(e["steal"]), hot),
                     float(e["min_below_usual"]) if e.get("min_below_usual") is not None else None,
                     tuple(e.get("keywords", ())), tuple(e.get("exclude", ())), bool(e.get("name_only", False)),
-                    tuple(e.get("exclude_context", ())))
+                    tuple(e.get("exclude_context", ())), bool(e.get("own_history_only", False)))
 
 
 @lru_cache(maxsize=256)

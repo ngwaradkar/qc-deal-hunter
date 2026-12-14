@@ -49,7 +49,7 @@ def test_non_food_words_apply_to_every_food_type(cfg):
     # One shared list: a gadget word keeps any food word from choosing a food type.
     for name in ("Mint Green Wireless Earbuds", "Orange Smartwatch", "Rice Cooker", "Masala Grinder Mixer",
                  "Instant Water Geyser", "Vegetable Chopper"):
-        assert kind(cfg, name) == "other", name
+        assert kind(cfg, name) not in ("staple", "packaged", "fresh"), name
 
 
 def test_classify_fresh_packaged_other(cfg):
@@ -108,7 +108,7 @@ def test_search_term_never_makes_a_staple(cfg):
 
 
 @pytest.mark.parametrize("name,exp", [
-    ("Apple 20W USB-C Power Adapter", "other"), ("Apple iPhone Lightning Cable", "other"),
+    ("Apple 20W USB-C Power Adapter", "other"), ("Apple iPhone Lightning Cable", "accessory"),
     ("Polo Mint", "packaged"), ("Lime Soda", "packaged"), ("Coconut Water", "packaged"),
     ("Kellogg's Corn Flakes", "packaged"), ("Red Chilli Powder", "packaged"), ("Ginger Garlic Paste", "packaged"),
     ("Amul Butter", "staple"), ("Fortune Rice Bran Oil", "staple"), ("Rice Flakes (Poha)", "staple")])

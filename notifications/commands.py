@@ -81,8 +81,7 @@ class CommandHandler:
             return
         name = a["name"] or "this product"
         client.answer_callback(tap["id"], (f"👍 Noted: deals like {name} will come first."[:200] if vote > 0 else
-                                           f"👎 Noted: I won't alert {name} again unless it drops below "
-                                           f"{rs(a['price'])}."[:200]))
+                                           f"👎 Noted: I won't alert {name} again (/unmute to undo)."[:200]))
         msg = tap.get("message") or {}
         if msg.get("chat") and msg.get("message_id"):
             rows = [row for row in (msg.get("reply_markup") or {}).get("inline_keyboard", [])
@@ -99,7 +98,7 @@ class CommandHandler:
         disliked = [f"{esc(v)} ({k})" for (k, v), n in sorted(prefs.items()) if n < 0]
         lines.append("Shown first: " + (", ".join(liked) or "nothing yet"))
         lines.append("Shown last: " + (", ".join(disliked) or "nothing yet"))
-        lines.append("\n<b>Muted products</b> (alerted again only when cheaper):" if muted else "\nNo muted products.")
+        lines.append("\n<b>Muted products</b> (never alerted again; /unmute N to undo):" if muted else "\nNo muted products.")
         lines += [f"{i}. {esc(r['brand'] + ' ' if r['brand'] else '')}{esc(r['name'])} — muted at {rs(r['price'])}"
                   for i, r in enumerate(muted, 1)]
         if muted:

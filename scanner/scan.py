@@ -391,8 +391,10 @@ class LocationScanner:
         return (d if d is not None else 0.0) - self._good_level(r["name"], r.get("brand"), cat.get("name"))
 
     def _needs_drop_evidence(self, name: str, category: str | None) -> bool:
-        """Whether this listing's type needs a genuine price drop (`required_drop`)."""
-        return required_drop(classify(name, category, self.types), self.cfg) is not None
+        """Whether this listing's type needs a genuine price drop (`required_drop`) that
+        QuickCompare's price table can prove (not for types judged on our own history)."""
+        t = classify(name, category, self.types)
+        return required_drop(t, self.cfg) is not None and not t.own_history_only
 
     def _plan(self, cands: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
         """Decide which candidate listings get a product-page visit, best margin first
@@ -606,7 +608,7 @@ class LocationScanner:
         if self.alerts_sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
             return "cap"
         if self.db.is_muted(c["product_key"], c["price"]):
-            log.info("alert for %s skipped: muted with 👎 (not cheaper than then)", c["name"])
+            log.info("alert for %s skipped: muted with 👎", c["name"])
             return "skipped"
         state = self.db.get_alert_state(k)
         ok, reason = dedup.should_alert(dict(state) if state else None, c["price"], now, self.cfg)

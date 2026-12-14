@@ -9,6 +9,9 @@
 - Reopening a category list to click a listing stops once the list ends: QuickCompare lists change between loads, and a listing absent from the reloaded list used to cost about 37 s of scrolling. Category product-page checks: 15.2 to 7.4 min in a live run (`reports/PERFORMANCE_COMPARISON.md`).
 
 ### Added
+- Phone accessories (screen guards, tempered glass, back covers, phone cases, cables) are their own type: 98% off MRP needed (hot 99%, steal 99.5%), because their MRPs are inflated (₹49 on ₹499 is not a deal).
+- Headphones and earbuds (headphones, earphones, earbuds, TWS, neckbands, Airdopes, Bassheads, Rockerz) are judged on our own tracked prices only: 30% below their 30-day usual price. A one-day high in QuickCompare's 7-day table no longer proves a drop, so new listings wait until we have their history.
+- 👎 now mutes a product for good, at any price, on every app and location. `/unmute N` (or 👍 on the same alert) undoes it.
 - 40 more search categories (now 166 plus the home page's own; limit 150 → 200): pantry staples and dry fruit (poha, jaggery, olive oil, makhana, almonds…), more fruit and vegetables, beauty and oral care, home items (lunch box, water bottle, towel, agarbatti) and winter gadgets (room heater, geyser). A full PC scan takes about 30–40 min, within the 55 min limit.
 - 👍/👎 buttons under every alert. 👎 mutes that product until it is cheaper than when you tapped; votes on a brand or search category add or remove up to 10 score points, so similar deals are checked and alerted first or last when a scan has more than it can send. The tapped button shows a ✓ (on GitHub the tap is picked up by the next run). `/feedback` lists your preferences and muted products, `/unmute <n>` alerts one again. Discount levels are never changed by feedback.
 

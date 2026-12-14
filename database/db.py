@@ -504,10 +504,11 @@ class Database:
             return c.execute(self._LATEST_VOTES + " ORDER BY f.id").fetchall()
 
     def is_muted(self, product_key: str, price: float | None) -> bool:
-        """👎 mutes a product until it is cheaper than when it was disliked."""
+        """👎 mutes a product for good, at any price, on every app and location
+        (`/unmute` or a later 👍 on it lifts it). `price` is kept for callers."""
         with self.conn() as c:
             r = c.execute(self._LATEST_VOTES + " AND a.product_key=?", (product_key,)).fetchone()
-        return bool(r and r["vote"] < 0 and (price is None or r["price"] is None or price >= r["price"]))
+        return bool(r and r["vote"] < 0)
 
     def muted_products(self) -> list[sqlite3.Row]:
         return [r for r in self.latest_votes() if r["vote"] < 0]

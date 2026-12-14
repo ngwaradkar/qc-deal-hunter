@@ -119,7 +119,7 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     need = float(cfg["history"]["genuine_drop_min_percent"])
     need_drop = required_drop(t, cfg)   # None: the MRP discount alone qualifies
     site = c.get("site_history") or {}
-    if not hist.sufficient and need_drop is not None and (site.get("max") or 0) > c["price"]:
+    if not hist.sufficient and need_drop is not None and not t.own_history_only and (site.get("max") or 0) > c["price"]:
         # Our own history is too short: QuickCompare's Price History for this app on the
         # product page (highest selling price in the last 7 days) is the earlier price.
         drop_pct = (site["max"] - c["price"]) / site["max"] * 100
@@ -139,7 +139,7 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         d.metrics["history_status"] = "insufficient"
         if need_drop is not None:
             d.status = "promising"
-            d.reasons = [f"{t.label}: needs price history to judge ({hist.note})"]
+            d.reasons = [f"{t.label}: needs {'our own ' if t.own_history_only else ''}price history to judge ({hist.note})"]
         else:
             d.status = "confirmed"
             d.reasons = [f"verified {disc:.1f}% below MRP; {hist.note}"]

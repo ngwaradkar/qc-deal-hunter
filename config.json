@@ -244,6 +244,54 @@
   },
   "deal_types": [
     {
+      "id": "accessory",
+      "label": "Phone accessory",
+      "good": 98,
+      "hot": 99,
+      "steal": 99.5,
+      "non_food": true,
+      "keywords": [
+        "screen guard",
+        "screen protector",
+        "tempered glass",
+        "privacy glass",
+        "lens protector",
+        "back cover",
+        "back case",
+        "phone case",
+        "phone cover",
+        "mobile cover",
+        "mobile case",
+        "flip cover",
+        "cable",
+        "cables"
+      ]
+    },
+    {
+      "id": "audio",
+      "label": "Headphones & earbuds",
+      "good": 75,
+      "hot": 85,
+      "steal": 90,
+      "min_below_usual": 30,
+      "own_history_only": true,
+      "non_food": true,
+      "keywords": [
+        "headphone",
+        "headphones",
+        "headset",
+        "earphone",
+        "earphones",
+        "earbud",
+        "earbuds",
+        "tws",
+        "neckband",
+        "airdopes",
+        "bassheads",
+        "rockerz"
+      ]
+    },
+    {
       "id": "staple",
       "label": "Daily staple",
       "good": 50,

@@ -1,5 +1,5 @@
-"""👍/👎 buttons under each alert. A 👎 mutes that product until its price drops
-below the disliked price; votes on a brand or search category move similar deals
+"""👍/👎 buttons under each alert. A 👎 mutes that product for good (any price,
+every app and location) until /unmute or a later 👍; votes on a brand or search category move similar deals
 up or down. Feedback never changes discount levels."""
 import copy
 from datetime import datetime, timezone
@@ -34,12 +34,12 @@ def _alert(db, pk="pk1", price=100.0, brand="Dabur", category="hair oil"):
                            product_key=pk, brand=brand, category=category, price=price, name="Coconut Oil")
 
 
-def test_dislike_mutes_until_price_drops_below_it(tmp_path):
+def test_dislike_mutes_at_any_price(tmp_path):
     db = _db(tmp_path)
     a = _alert(db)
     assert db.record_feedback(a, -1)["name"] == "Coconut Oil"
     assert db.is_muted("pk1", 100.0) and db.is_muted("pk1", 120.0)
-    assert not db.is_muted("pk1", 99.0)          # cheaper than when you said no
+    assert db.is_muted("pk1", 10.0)              # even much cheaper: you said not for me
     assert not db.is_muted("other", 50.0)
 
 
@@ -173,12 +173,15 @@ def test_alert_carries_its_id_and_context(tmp_path):
     assert (a["product_key"], a["brand"], a["category"], a["price"]) == ("pk1", "bb Royal", "Atta", 40.0)
 
 
-def test_muted_product_is_not_alerted_again_unless_cheaper(tmp_path):
+def test_muted_product_is_never_alerted_again(tmp_path):
     db = _db(tmp_path)
-    db.record_feedback(_alert(db, pk="pk1", price=40.0, brand="bb Royal", category="Atta"), -1)
+    a = _alert(db, pk="pk1", price=40.0, brand="bb Royal", category="Atta")
+    db.record_feedback(a, -1)
     sc, n = _scanner(db)
     sc._alert_now(None, [_candidate(sc, price=40.0)])
+    sc._alert_now(None, [_candidate(sc, price=35.0)])
     assert n.sent == []
+    db.unmute("pk1")
     sc._alert_now(None, [_candidate(sc, price=35.0)])
     assert [s[0] for s in n.sent] == ["Singara Flour"]
 
