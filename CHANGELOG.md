@@ -9,6 +9,7 @@
 - Reopening a category list to click a listing stops once the list ends: QuickCompare lists change between loads, and a listing absent from the reloaded list used to cost about 37 s of scrolling. Category product-page checks: 15.2 to 7.4 min in a live run (`reports/PERFORMANCE_COMPARISON.md`).
 
 ### Added
+- 40 more search categories (now 166 plus the home page's own; limit 150 → 200): pantry staples and dry fruit (poha, jaggery, olive oil, makhana, almonds…), more fruit and vegetables, beauty and oral care, home items (lunch box, water bottle, towel, agarbatti) and winter gadgets (room heater, geyser). A full PC scan takes about 30–40 min, within the 55 min limit.
 - 👍/👎 buttons under every alert. 👎 mutes that product until it is cheaper than when you tapped; votes on a brand or search category add or remove up to 10 score points, so similar deals are checked and alerted first or last when a scan has more than it can send. The tapped button shows a ✓ (on GitHub the tap is picked up by the next run). `/feedback` lists your preferences and muted products, `/unmute <n>` alerts one again. Discount levels are never changed by feedback.
 
 ### Changed

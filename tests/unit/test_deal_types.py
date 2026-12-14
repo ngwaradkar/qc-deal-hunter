@@ -143,3 +143,10 @@ def test_search_term_can_rule_out_a_type(cfg):
     assert kind(cfg, "Parachute Coconut Oil", "Cooking Oil") == "staple"
     assert kind(cfg, "Parachute Coconut Oil", "hair oil") != "staple"
     assert kind(cfg, "Amul Butter", "butter") == "staple"
+
+
+def test_cake_is_packaged_not_fruit(cfg):
+    # The "cake" search category: a fruit word in a cake's name must not make it fresh produce.
+    assert kind(cfg, "Plum Cake 300 g", "cake") == "packaged"
+    assert kind(cfg, "Britannia Fruit Cake 100 g", "cake") == "packaged"
+    assert kind(cfg, "Fresh Plum 500 g", "fruits") == "fresh"
