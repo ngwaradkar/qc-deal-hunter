@@ -6,11 +6,12 @@ produced when the location verified both before and after collection."""
 from __future__ import annotations
 
 import logging
+import re
 import time
 import traceback
 from collections import Counter
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import quote_plus, urlsplit
 from datetime import datetime, timedelta, timezone
 
 from config import EVIDENCE_DIR, enabled_platforms, running_in_ci
@@ -25,6 +26,22 @@ from scanner.browser import BrowserSession, ScanAborted, SiteBlocked
 
 log = logging.getLogger("scanner.scan")
 ROWS = 'div[role=button][aria-label*="₹"]'
+OPEN_IN = 'button[aria-label^="Open in "]'
+# QuickCompare's own message when a product link no longer resolves at this location.
+GONE_TEXT = re.compile(r"couldn.t find this product", re.I)
+
+
+class ProductUnavailable(RuntimeError):
+    """The product page says the product is not available here (stale link or out of stock)."""
+
+
+def wait_product_page(page, timeout_ms: int = 20000) -> None:
+    """Wait for the product page's app buttons, or stop at once when QuickCompare says
+    the product is not available here (a stale link would otherwise cost the full wait)."""
+    buttons = page.locator(OPEN_IN)
+    buttons.or_(page.get_by_text(GONE_TEXT)).first.wait_for(timeout=timeout_ms)
+    if buttons.count() == 0:
+        raise ProductUnavailable("QuickCompare: product not available at this location")
 
 
 @dataclass
@@ -94,7 +111,7 @@ class LocationScanner:
     def read_product_page(self, s, origin: dict, category: str | None) -> None:
         """Parse the product page currently open; store one observation per
         enabled platform card and keep them as detection inputs."""
-        s.page.wait_for_selector('button[aria-label^="Open in "]', timeout=20000)
+        wait_product_page(s.page)
         s.page.wait_for_timeout(1200)
         pp = extract.product_page(s.page)
         self._check_location(s)
@@ -303,11 +320,30 @@ class LocationScanner:
         differ between loads, so a listing read earlier can be absent: the search stops
         once two scroll rounds show no new listings (the list has ended), the same rule
         the list reader uses, and the miss is counted and logged."""
-        page = s.goto(cat["path"], settle_ms=2000)
+        found, heads, rounds = self._find_and_click(s, cat["path"], r, 25)
+        if found:
+            return True
+        self.cov["not_found"] += 1
+        log.info("[%s] %r not in the reloaded %s list (%d listings over %d rounds)",
+                 self.loc["id"], r["name"][:60], cat.get("name"), len(heads), rounds)
+        return False
+
+    def open_by_search(self, s, r: dict) -> bool:
+        """Search QuickCompare for the listing's exact name (the same search page the
+        category terms use) and click it: a short list, so the product is near the top
+        when it is still sold here. A miss is not counted; the category list is next."""
+        q = " ".join(x for x in (r.get("brand"), r["name"]) if x)
+        found, heads, _ = self._find_and_click(s, f"/search-results?q={quote_plus(q)}&{discovery.SORT}", r, 4)
+        if not found:
+            log.info("[%s] %r not found by name search (%d listings)", self.loc["id"], r["name"][:60], len(heads))
+        return found
+
+    def _find_and_click(self, s, path: str, r: dict, max_rounds: int) -> tuple[bool, set[str], int]:
+        page = s.goto(path, settle_ms=2000)
         page.wait_for_selector(ROWS, timeout=20000)
         heads: set[str] = set()
         stale = rounds = 0
-        while stale < 2 and rounds < 25:
+        while stale < 2 and rounds < max_rounds:
             rounds += 1
             res = page.evaluate(
                 """([brand, name]) => { const rows=[...document.querySelectorAll('div[role=button][aria-label*="₹"]')];
@@ -324,16 +360,13 @@ class LocationScanner:
                 # JS click: the virtualised list can re-render between locate and click.
                 page.evaluate("() => document.querySelector('[data-qcdh-open-group]').click()")
                 page.wait_for_url("**/p/**", timeout=20000)
-                return True
+                return True, heads, rounds
             before = len(heads)
             heads.update(res["heads"])
             stale = stale + 1 if len(heads) == before else 0
             page.mouse.wheel(0, 2200)
             page.wait_for_timeout(1200)
-        self.cov["not_found"] += 1
-        log.info("[%s] %r not in the reloaded %s list (%d listings over %d rounds)",
-                 self.loc["id"], r["name"][:60], cat.get("name"), len(heads), rounds)
-        return False
+        return False, heads, rounds
 
     def scan_categories(self, s, home_page) -> None:
         cats = discovery.build(self.db, home_page, self.scfg.get("extra_categories", []), self.scfg["max_categories"])
@@ -460,8 +493,8 @@ class LocationScanner:
 
     def verify_listing(self, s, cat: dict, r: dict) -> bool:
         """Open the listing's QuickCompare product page: directly when its path is
-        known from an earlier scan, else by clicking it in the category list.
-        Returns whether a product page was read."""
+        known from an earlier scan, else by a search for its name, else by clicking it
+        in the category list. Returns whether a product page was read."""
         key = r.get("listing_key") or product_key(r.get("brand"), r["name"], parse_pack(r.get("pack_raw")),
                                                   r.get("pack_raw"))
         path = self.db.get_product_path(key)
@@ -473,8 +506,16 @@ class LocationScanner:
             except (ScanAborted, LocationDrift):
                 raise
             except Exception as e:  # noqa: BLE001
-                log.info("direct product page for %r failed (%s); opening via list", r["name"], e)
-        if self.open_group(s, cat, r):
+                log.info("direct product page for %r failed (%s); searching by name", r["name"],
+                         str(e).splitlines()[0][:120])
+        opened = False
+        try:
+            opened = self.open_by_search(s, r)
+        except (ScanAborted, LocationDrift):
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.info("name search for %r failed (%s)", r["name"], str(e).splitlines()[0][:120])
+        if opened or self.open_group(s, cat, r):
             self.read_product_page(s, r, cat["name"])
             got = urlsplit(s.page.url).path
             if got.startswith("/p/"):
@@ -566,7 +607,10 @@ class LocationScanner:
         """Re-open the product page right before alerting and return the
         current listing for the same platform and pack (None if not found)."""
         s.goto(c["qc_path"], settle_ms=1500)
-        s.page.wait_for_selector('button[aria-label^="Open in "]', timeout=20000)
+        try:
+            wait_product_page(s.page)
+        except ProductUnavailable:
+            return None
         s.page.wait_for_timeout(1200)
         self._check_location(s)
         pp = extract.product_page(s.page)

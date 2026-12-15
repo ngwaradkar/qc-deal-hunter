@@ -3,6 +3,7 @@
 ## Unreleased (v3 branch)
 
 ### Fixed
+- Deals lost when a product link went stale: QuickCompare's "couldn't find this product near you" page is recognised at once instead of after a 20 s wait, and the product is then found by a search for its exact name before the long category list is reloaded. In the last full scan 25 product pages timed out and 57 listings were not found again (organic sweet potato at ₹25 vs a usual ₹46 was lost this way).
 - Product types: one shared `non_food_words` list keeps gadgets, appliances and kitchen tools out of every food type ("Mint Green" earbuds, "Orange" smartwatches, water geysers, vegetable choppers were judged as food). Snacks, sweets, muesli and personal care no longer use the 50% staple level. More fruit and vegetables are recognised. Hand-labelled set of 120 real listings: 82 → 120 correct.
 - Pack sizes: lengths, wattages and dimensions are single-item descriptors; "set", "bunch", "combo", "pack of N" are counted; a non-food item with no pack shown is one item. Electronics with a genuine price drop can now qualify instead of always failing "pack size not verifiable".
 - Alert-state and family lookups match the location id exactly (an `_` in an id acted as a wildcard).
