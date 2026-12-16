@@ -28,6 +28,7 @@ jobs:
       QCDH_BROWSER_CHANNEL: ""          # Playwright's own Chromium (Edge is Windows-only)
       QCDH_CATEGORY_OBS_DAYS: "3"       # keep the carried database small
       QCDH_PARALLEL_LOCATIONS: "0"      # one browser: half the request rate from a shared runner address
+      QCDH_SCAN_GAP_MINUTES: "120"      # scan rounds 2 h apart; runs in between only answer Telegram
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Note the start time (the next scan starts 30 min after it)

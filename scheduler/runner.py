@@ -106,6 +106,19 @@ def chain_wait_seconds(started_utc: datetime, now_utc: datetime, interval_minute
     return max(0, int((started_utc + timedelta(minutes=interval_minutes) - now_utc).total_seconds()))
 
 
+LAST_ROUND = "last_round_started"
+GAP_SLACK = timedelta(minutes=5)   # GitHub starts chained runs a little early or late
+
+
+def scan_gap_minutes() -> int:
+    """Minimum time between GitHub scan rounds (QCDH_SCAN_GAP_MINUTES; 0 = every run).
+    Runs in between still answer Telegram commands and send the daily summary."""
+    try:
+        return max(0, int(os.environ.get("QCDH_SCAN_GAP_MINUTES", "0") or 0))
+    except ValueError:
+        return 0
+
+
 class App:
     def __init__(self, mode: str = "service"):
         ensure_dirs()
@@ -300,7 +313,18 @@ class App:
         if self.client:
             self.client.set_commands(COMMANDS)
         self.handle_updates_once()
-        outcomes = self.run_scans("schedule", baseline=baseline)
+        outcomes = []
+        gap = scan_gap_minutes()
+        last = self.db.get_setting(LAST_ROUND)
+        due = datetime.fromisoformat(last) + timedelta(minutes=gap) - GAP_SLACK if gap and last else None
+        started = utcnow()
+        if due and started < due:
+            log.info("no scan this run: scans are %d min apart; next one due after %s",
+                     gap, (due + GAP_SLACK).astimezone(IST).strftime("%H:%M IST"))
+        else:
+            outcomes = self.run_scans("schedule", baseline=baseline)
+            if outcomes:
+                self.db.set_setting(LAST_ROUND, iso(started))
         if self.summary_due():
             self.send_summary()
             self.db.set_setting("last_summary_date", datetime.now(IST).date().isoformat())

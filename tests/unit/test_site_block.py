@@ -213,3 +213,32 @@ def test_blocked_scans_are_flagged_in_the_daily_summary(monkeypatch, tmp_path):
     app.db.finish_scan(sid, status="blocked", location_verified=0, error="HTTP 403", started_at=earlier)
     text = daily_summary(app)
     assert "blocked 1" in text and "not '0 deals'" in text
+
+
+def test_github_scans_wait_for_the_two_hour_gap(monkeypatch, tmp_path):
+    runner, app, _ = _app(monkeypatch, tmp_path)
+    seen: list[str] = []
+    _scanner(runner, monkeypatch, {"a": "ok", "b": "ok"}, seen)
+    monkeypatch.setenv("QCDH_SCAN_GAP_MINUTES", "120")
+    handled = []
+    monkeypatch.setattr(app, "handle_updates_once", lambda: handled.append(1) or 0)
+    clock = {"now": datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)}
+    monkeypatch.setattr(runner, "utcnow", lambda: clock["now"])
+    assert len(app.run_once()) == 2                                # first run scans
+    for minutes in (30, 60, 90):                                   # runs in between only answer Telegram
+        clock["now"] += timedelta(minutes=30)
+        assert app.run_once() == [], minutes
+    assert len(handled) == 8 and len(seen) == 2
+    clock["now"] += timedelta(minutes=29)                          # 1 h 59 min: close enough to 2 h
+    assert len(app.run_once()) == 2 and len(seen) == 4
+
+
+def test_no_gap_scans_every_run(monkeypatch, tmp_path):
+    runner, app, _ = _app(monkeypatch, tmp_path)
+    seen: list[str] = []
+    _scanner(runner, monkeypatch, {"a": "ok", "b": "ok"}, seen)
+    monkeypatch.delenv("QCDH_SCAN_GAP_MINUTES", raising=False)
+    monkeypatch.setattr(app, "handle_updates_once", lambda: 0)
+    app.run_once()
+    app.run_once()
+    assert len(seen) == 4

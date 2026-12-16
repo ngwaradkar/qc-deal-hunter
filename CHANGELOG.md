@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+
+- GitHub scans run 2 hours apart (`QCDH_SCAN_GAP_MINUTES=120`) to go easier on QuickCompare. The 30-minute runs in between still answer Telegram commands and send the daily summary.
+
 ## Unreleased (v3 branch)
 
 ### Fixed
