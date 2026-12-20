@@ -60,3 +60,34 @@ def test_failure_notice_escapes_error_text(monkeypatch, tmp_path):
     app.notifier = type("N", (), {"send_text": lambda self, t: sent.append(t)})()
     app._health_notice({"label": "L"}, ScanOutcome(1, "l", "failed", error="title 'A & B <x>'"), None, "schedule")
     assert "A &amp; B &lt;x&gt;" in sent[0]
+
+
+def _set_location_env(monkeypatch, applied_seq, ok_seq):
+    """set_location with the site dialog replaced: one matching suggestion,
+    `applied_seq` says whether each click changed the stored location,
+    `ok_seq` whether verification then passed."""
+    loc = {"search_query": "q", "suggestion_title": "T", "suggestion_subtitle_contains": "S"}
+    s = type("S", (), {"goto": lambda self, path, settle_ms=0: object()})()
+    monkeypatch.setattr(location, "list_suggestions", lambda page, q: [("Other", "x"), ("T", "S city")])
+    page_kb = type("K", (), {"press": lambda self, k: None})()
+    monkeypatch.setattr(type(s), "goto", lambda self, path, settle_ms=0: type("P", (), {"keyboard": page_kb})())
+    clicks = []
+    monkeypatch.setattr(location, "choose", lambda page, q, i: clicks.append(i) or applied_seq[len(clicks) - 1])
+    checks = iter(ok_seq)
+    monkeypatch.setattr(location, "verify",
+                        lambda page, l: location.LocationCheck(next(checks), problems=["header shows elsewhere"]))
+    return s, loc, clicks
+
+
+def test_location_click_that_does_not_apply_is_retried_once(monkeypatch):
+    s, loc, clicks = _set_location_env(monkeypatch, [False, True], [False, True])
+    assert location.set_location(s, loc).ok and clicks == [1, 1]
+
+
+def test_location_failure_says_the_click_did_not_apply(monkeypatch):
+    s, loc, clicks = _set_location_env(monkeypatch, [False, False], [False, False])
+    chk = location.set_location(s, loc)
+    assert not chk.ok and clicks == [1, 1]
+    text = "; ".join(chk.problems)
+    assert "attempt 2: the site's location did not change within 20 s" in text
+    assert "2 suggestions, 1 matching the configured place" in text

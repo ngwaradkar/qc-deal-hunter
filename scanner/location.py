@@ -106,10 +106,22 @@ def list_suggestions(page, query: str) -> list[tuple[str, str]]:
     return out
 
 
-def choose(page, query: str, index: int) -> None:
+GEO = "localStorage.getItem('geolocation')"
+APPLY_TIMEOUT_MS = 20000   # the site looks the place up after the click; slow from far-away runners
+
+
+def choose(page, query: str, index: int, timeout_ms: int = APPLY_TIMEOUT_MS) -> bool:
+    """Click suggestion `index` and wait until the site stores a different location.
+    Returns False when the stored location never changed (the click did not apply)."""
     list_suggestions(page, query)
+    before = page.evaluate(GEO)
     page.locator("[role=dialog] li").nth(index).locator("button").first.click()
-    page.wait_for_timeout(4000)
+    try:
+        page.wait_for_function(f"{GEO} !== {json.dumps(before)}", timeout=timeout_ms)
+    except Exception:  # noqa: BLE001 - Playwright timeout: the location did not change
+        return False
+    page.wait_for_timeout(1500)   # let the header catch up with the stored location
+    return True
 
 
 def set_location(session, loc: dict) -> LocationCheck:
@@ -122,14 +134,20 @@ def set_location(session, loc: dict) -> LocationCheck:
              if t == loc["suggestion_title"] and loc["suggestion_subtitle_contains"] in s]
     log.info("location suggestions for %r: %s -> candidates %s", loc["search_query"], sugg, cands)
     page.keyboard.press("Escape")
-    last = LocationCheck(ok=False, problems=["no matching suggestion"])
+    found = f"{len(sugg)} suggestions, {len(cands)} matching the configured place"
+    last = LocationCheck(ok=False, problems=[f"no matching suggestion ({found})"])
     for i in cands:
-        page = session.goto("/", settle_ms=3000)
-        choose(page, loc["search_query"], i)
-        last = verify(page, loc)
-        if last.ok:
-            return last
-        log.warning("suggestion %d did not verify: %s", i, last.problems)
+        for attempt in (1, 2):
+            page = session.goto("/", settle_ms=3000)
+            applied = choose(page, loc["search_query"], i)
+            last = verify(page, loc)
+            if last.ok:
+                return last
+            note = (f"suggestion {i + 1} attempt {attempt}: "
+                    + ("site stored a different place" if applied
+                       else f"the site's location did not change within {APPLY_TIMEOUT_MS // 1000} s of the click"))
+            log.warning("%s; %s", note, last.problems)
+            last.problems.append(f"{note} ({found})")
     return last
 
 
