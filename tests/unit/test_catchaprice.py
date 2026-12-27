@@ -136,3 +136,7 @@ def test_place_problems_never_name_the_address():
 def test_every_form_of_the_address_is_tried_once():
     assert cap.place_queries(LOC) == ["Shop Area", "Shop, Secret Road, Area", "Shop Area 400001"]
     assert cap.place_queries({**LOC, "expected_formatted_address": "Shop Area"}) == ["Shop Area", "Shop Area 400001"]
+
+
+def test_list_can_be_a_search():
+    assert cap.list_path({"name": "x", "search": "air fryer", "loads": 1}) == "/grocery/s/air%20fryer"

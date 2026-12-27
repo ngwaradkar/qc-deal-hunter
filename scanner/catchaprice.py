@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from config import canonical_platform
 from intelligence.matching import full_name, name_similarity, norm_text
@@ -130,6 +130,9 @@ def parse_card(raw: dict, min_similarity: float = 0.6) -> list[dict]:
 
 
 def list_path(entry: dict) -> str:
+    """A category list, or the site's own search for `search` (some categories are badly sorted there)."""
+    if entry.get("search"):
+        return f"{HOME}/s/{quote(entry['search'])}"
     q = {"category": entry["category"]}
     if entry.get("sub_category"):
         q["sub_category"] = entry["sub_category"]

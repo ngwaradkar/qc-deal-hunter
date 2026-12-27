@@ -2,7 +2,7 @@
   "threshold_percent": 75,
   "source": "catchaprice",
   "catchaprice": {
-    "max_list_loads": 30,
+    "max_list_loads": 41,
     "max_product_checks": 10,
     "min_interval_seconds": 5,
     "lists": [
@@ -20,7 +20,15 @@
       {"name": "biscuits, cakes", "category": "Bakery & Biscuits", "loads": 2},
       {"name": "detergent, floor cleaner", "category": "Cleaning Essentials", "loads": 2},
       {"name": "soap, shampoo", "category": "Personal Care, Beauty & Cosmetics", "loads": 2},
-      {"name": "fruits, vegetables", "category": "Fruits & Vegetables", "loads": 2}
+      {"name": "fruits, vegetables", "category": "Fruits & Vegetables", "loads": 2},
+      {"name": "speakers, tv (electronics)", "category": "Electronics & Electricals", "sub_category": "Audio Visual Appliances", "loads": 2},
+      {"name": "redmi phones (electronics)", "search": "redmi 5g", "loads": 1},
+      {"name": "samsung phones (electronics)", "search": "samsung galaxy 5g", "loads": 1},
+      {"name": "air fryers (electronics)", "search": "air fryer", "loads": 2},
+      {"name": "irons (electronics)", "search": "steam iron", "loads": 2},
+      {"name": "mixer grinders (electronics)", "search": "mixer grinder", "loads": 1},
+      {"name": "kettles (electronics)", "search": "electric kettle", "loads": 1},
+      {"name": "trimmers (electronics)", "search": "trimmer", "loads": 1}
     ]
   },
   "scan_interval_minutes": 60,
@@ -270,9 +278,9 @@
     {
       "id": "accessory",
       "label": "Phone accessory",
-      "good": 98,
-      "hot": 99,
-      "steal": 99.5,
+      "good": 95,
+      "hot": 97,
+      "steal": 99,
       "non_food": true,
       "keywords": [
         "screen guard",
@@ -292,11 +300,25 @@
       ]
     },
     {
+      "id": "power_bank",
+      "label": "Power bank",
+      "good": 95,
+      "hot": 97,
+      "steal": 99,
+      "non_food": true,
+      "keywords": [
+        "power bank",
+        "power banks",
+        "powerbank",
+        "powerbanks"
+      ]
+    },
+    {
       "id": "audio",
       "label": "Headphones & earbuds",
-      "good": 75,
-      "hot": 85,
-      "steal": 90,
+      "good": 95,
+      "hot": 97,
+      "steal": 99,
       "min_below_usual": 30,
       "own_history_only": true,
       "non_food": true,

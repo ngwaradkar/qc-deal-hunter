@@ -60,7 +60,7 @@ or states a different pack size.
 - 👎 must still mute the product at every shop: besides the key, the mute check
   compares the product family (`dedup.same_family`).
 
-**What is read.** Up to 30 list loads per place (a page or a scroll counts as
+**What is read.** Up to 41 list loads per place (30 until phones and appliances were added) (a page or a scroll counts as
 one), 5 s or more apart, always the same pages so that history builds up:
 Covers & Accessories 2, Earbuds and Headsets 3, Power banks 1, and 2 each for
 Atta/Rice/Dal, Oil/Ghee/Masala, Dairy, Munchies, Sweet Tooth, Breakfast,
