@@ -1,6 +1,6 @@
-# One-off, manually started check: can QuickCompare be read from a GitHub runner?
+# One-off, manually started check: can Catch-A-Price be read from a GitHub runner?
 # No secrets are used. Nothing is scheduled. (Started manually from the Actions tab.)
-name: QuickCompare feasibility probe
+name: Catch-A-Price feasibility probe
 on:
   workflow_dispatch:
 permissions:
