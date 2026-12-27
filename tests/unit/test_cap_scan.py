@@ -238,8 +238,8 @@ def test_data_refusals_stop_the_scan():
 # ------------------------------------------------------------------ settings, browser, rules
 def test_configured_lists_stay_within_the_load_budget():
     c = config.load_static_config()["catchaprice"]
-    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 41
-    assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 10
+    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 66
+    assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 15
 
 
 def test_unknown_source_is_an_error():

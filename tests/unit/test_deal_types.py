@@ -164,6 +164,7 @@ def test_cake_is_packaged_not_fruit(cfg):
     ("Universal Mobile Phone Holder", "phone accessories (electronics)", "other"),
     ("Tide power gel liquid detergent for front load washing machine", "detergent, floor cleaner", "packaged"),
     ("IceDot Mag Air Magnetic Mobile Phone Cooler", "phone accessories (electronics)", "other"),
+    ("SUGAR Cosmetics La La Love Lipstick", "x", "other"),
     ("Galaxy Smooth Milk Chocolate Bar", "chocolate, sweets", "packaged"),
 ])
 def test_phones_and_appliances_but_not_their_accessories(name, context, expected):

@@ -2,8 +2,8 @@
   "threshold_percent": 75,
   "source": "catchaprice",
   "catchaprice": {
-    "max_list_loads": 41,
-    "max_product_checks": 10,
+    "max_list_loads": 66,
+    "max_product_checks": 15,
     "min_interval_seconds": 5,
     "lists": [
       {"name": "phone accessories (electronics)", "category": "Electronics & Electricals", "sub_category": "Covers & Accessories", "sort": "price_low", "loads": 2},
@@ -28,7 +28,30 @@
       {"name": "irons (electronics)", "search": "steam iron", "loads": 2},
       {"name": "mixer grinders (electronics)", "search": "mixer grinder", "loads": 1},
       {"name": "kettles (electronics)", "search": "electric kettle", "loads": 1},
-      {"name": "trimmers (electronics)", "search": "trimmer", "loads": 1}
+      {"name": "trimmers (electronics)", "search": "trimmer", "loads": 1},
+      {"name": "smartwatches (electronics)", "search": "smartwatch", "loads": 2},
+      {"name": "chargers (electronics)", "search": "charger", "loads": 1},
+      {"name": "car chargers (electronics)", "search": "car charger", "loads": 1},
+      {"name": "bluetooth speakers (electronics)", "search": "bluetooth speaker", "loads": 1},
+      {"name": "keyboards (electronics)", "search": "keyboard", "loads": 1},
+      {"name": "smart bulbs (electronics)", "search": "smart bulb", "loads": 1},
+      {"name": "extension boards (electronics)", "search": "extension board", "loads": 1},
+      {"name": "hair straighteners (electronics)", "search": "straightener", "loads": 1},
+      {"name": "hair dryers (electronics)", "search": "hair dryer", "loads": 1},
+      {"name": "fans (electronics)", "search": "fan", "loads": 1},
+      {"name": "room heaters (electronics)", "search": "room heater", "loads": 1},
+      {"name": "bedsheets", "search": "bedsheet", "loads": 2},
+      {"name": "storage containers", "search": "storage container", "loads": 1},
+      {"name": "umbrellas", "search": "umbrella", "loads": 1},
+      {"name": "toys", "search": "toys", "loads": 1},
+      {"name": "perfume", "search": "perfume", "loads": 1},
+      {"name": "baby wipes", "search": "baby wipes", "loads": 1},
+      {"name": "protein powder", "search": "protein powder", "loads": 1},
+      {"name": "papaya, fruits", "search": "papaya", "loads": 1},
+      {"name": "pasta", "search": "pasta", "loads": 1},
+      {"name": "olive oil", "search": "olive oil", "loads": 1},
+      {"name": "green tea", "search": "green tea", "loads": 1},
+      {"name": "toor dal", "search": "toor dal", "loads": 1}
     ]
   },
   "scan_interval_minutes": 60,
@@ -502,6 +525,8 @@
         "vatana"
       ],
       "exclude": [
+        "cosmetics",
+        "lipstick",
         "chocolate",
         "choco",
         "cookie",
