@@ -20,7 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import BASE_DIR, DB_PATH, load_secrets, running_in_ci  # noqa: E402
+from config import BASE_DIR, DATA_DIR, DB_PATH, load_secrets, running_in_ci  # noqa: E402
+from database.old_prices import import_old_prices  # noqa: E402
 from scheduler.runner import App, SingleInstance, setup_logging  # noqa: E402
 
 
@@ -169,6 +170,12 @@ def cmd_run_once(args):
         print("Another instance is already running.")
         return 0
     app = App(mode="ci")
+    try:
+        added = import_old_prices(app.db, DATA_DIR / "old_prices.json", [loc["id"] for loc in app.cfg()["locations"]])
+        if added:
+            print(f"{added} old prices added to the history")
+    except Exception as e:  # noqa: BLE001 - scans work without them
+        print(f"old prices not added: {type(e).__name__}")
     try:
         outcomes = app.run_once(baseline=args.baseline)
     except Exception as e:  # noqa: BLE001

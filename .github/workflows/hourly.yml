@@ -51,6 +51,11 @@ jobs:
           path: data/deal_hunter.sqlite3
           key: qcdh-db-${{ github.run_id }}
           restore-keys: qcdh-db-
+      - name: Decrypt old prices (added to the history once)
+        continue-on-error: true
+        env:
+          KEY: ${{ secrets.QCDH_EXPORT_KEY }}
+        run: mkdir -p data && openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in seed/old_prices.enc -out data/old_prices.json
       - name: Scan (visible browser under a virtual display)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
