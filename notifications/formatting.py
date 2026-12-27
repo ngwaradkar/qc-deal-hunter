@@ -58,7 +58,7 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
     elif note:
         mrp_text = f"MRP {rs(mrp)}; {plat(c.get('platform'))} lists {rs(d.metrics.get('mrp_listed'))}"
     else:
-        mrp_text = f"MRP {rs(mrp)}"
+        mrp_text = f"MRP {rs(mrp)}" + (", not shown on the product page" if c.get("mrp_not_on_page") else "")
     lines.append(f"<b>{rs(c.get('price'))}</b>  ({mrp_text})"
                  + (f" · usual {rs(h.usual)}" if hs in ("genuine_drop", "usual_price") and h.usual else "")
                  + (f" · was {rs(d.metrics.get('site_high'))} on {esc(d.metrics.get('site_high_date'))}"

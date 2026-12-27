@@ -165,12 +165,19 @@ class CatchaScanner(LocationScanner):
                 offer = None
             if offer is None:
                 self.cov["not_found"] += 1
-            elif offer["price"] == c["price"] and offer["mrp"] == c["mrp"]:
+            elif offer["price"] == c["price"] and self._same_mrp(c, offer):
                 self.cov["candidates_verified"] += 1
                 c.update(verified_product_page=True, observed_at=iso())
                 self._alert_now(s, [c])
             else:
                 log.info("%r changed on its product page; not alerted", c["name"][:60])
+
+    @staticmethod
+    def _same_mrp(c: dict, offer: dict) -> bool:
+        """Some product pages show the shop's price without its MRP. That is missing, not different:
+        the list's MRP is kept and the alert says it was not on the product page."""
+        c["mrp_not_on_page"] = offer["mrp"] is None
+        return offer["mrp"] in (None, c["mrp"])
 
     def _open_offer(self, s, c: dict, path: str, loads: int) -> dict | None:
         """The same shop offer on its product page, or None. The page's address is only
@@ -229,4 +236,5 @@ class CatchaScanner(LocationScanner):
         if not c.get("qc_path"):
             return None
         cap.open_page(s, c["qc_path"])
-        return self._read_offer(s, c)
+        offer = self._read_offer(s, c)
+        return {**offer, "mrp": c["mrp"]} if offer and self._same_mrp(c, offer) else offer

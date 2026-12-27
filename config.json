@@ -2,8 +2,8 @@
   "threshold_percent": 75,
   "source": "catchaprice",
   "catchaprice": {
-    "max_list_loads": 66,
-    "max_product_checks": 15,
+    "max_list_loads": 80,
+    "max_product_checks": 25,
     "min_interval_seconds": 5,
     "lists": [
       {"name": "phone accessories (electronics)", "category": "Electronics & Electricals", "sub_category": "Covers & Accessories", "sort": "price_low", "loads": 2},
@@ -51,7 +51,21 @@
       {"name": "pasta", "search": "pasta", "loads": 1},
       {"name": "olive oil", "search": "olive oil", "loads": 1},
       {"name": "green tea", "search": "green tea", "loads": 1},
-      {"name": "toor dal", "search": "toor dal", "loads": 1}
+      {"name": "toor dal", "search": "toor dal", "loads": 1},
+      {"name": "mouse (electronics)", "search": "wired mouse", "loads": 1},
+      {"name": "gaming mouse (electronics)", "search": "gaming mouse", "loads": 1},
+      {"name": "usb hubs (electronics)", "search": "usb hub", "loads": 1},
+      {"name": "selfie sticks (electronics)", "search": "selfie stick", "loads": 1},
+      {"name": "string lights (electronics)", "search": "string lights", "loads": 1},
+      {"name": "night lamps (electronics)", "search": "night lamp", "loads": 1},
+      {"name": "emergency lights (electronics)", "search": "emergency light", "loads": 1},
+      {"name": "blenders (electronics)", "search": "blender", "loads": 1},
+      {"name": "weighing scales", "search": "weighing scale", "loads": 1},
+      {"name": "wallets", "search": "wallet", "loads": 1},
+      {"name": "sunglasses", "search": "sunglasses", "loads": 1},
+      {"name": "yoga mats", "search": "yoga mat", "loads": 1},
+      {"name": "soft toys", "search": "soft toy", "loads": 1},
+      {"name": "face serum", "search": "serum", "loads": 1}
     ]
   },
   "scan_interval_minutes": 60,
@@ -1041,6 +1055,22 @@
     "coaster",
     "coasters",
     "steam iron",
-    "soleplate"
+    "soleplate",
+    "string lights",
+    "yoga mat",
+    "backpack",
+    "wallet",
+    "wallets",
+    "sunglasses",
+    "blanket",
+    "bedsheet",
+    "bedsheets",
+    "plush",
+    "soft toy",
+    "glass set",
+    "dinner set",
+    "earpods",
+    "adaptor",
+    "serum"
   ]
 }

@@ -48,7 +48,8 @@ def test_classify_reviewed_real_listings(cfg, name, context, expected):
 def test_non_food_words_apply_to_every_food_type(cfg):
     # One shared list: a gadget word keeps any food word from choosing a food type.
     for name in ("Mint Green Wireless Earbuds", "Orange Smartwatch", "Rice Cooker", "Masala Grinder Mixer",
-                 "Instant Water Geyser", "Vegetable Chopper"):
+                 "Instant Water Geyser", "Vegetable Chopper", "Desidiya Rice String Lights", "Dual Color Yoga Mat Orange",
+                 "Cherry Black Backpack", "Penguin Jam Plush Soft Toy", "Glass Set (Rice Husk)", "Apple EarPods"):
         assert kind(cfg, name) not in ("staple", "packaged", "fresh"), name
 
 

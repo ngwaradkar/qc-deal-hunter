@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- Deals are no longer dropped when the product page shows the shop's price but no MRP: the price must still match, the list's MRP is used, and the alert says "not shown on the product page". A different MRP still stops the alert.
+- 14 more search lists (now 60): mouse, USB hubs, selfie sticks, string lights, night lamps, emergency lights, blenders, weighing scales, wallets, sunglasses, yoga mats, soft toys and serum. At most 80 list loads and 25 product checks per location (was 66 and 15).
+- String lights, yoga mats, backpacks, soft toys, bedsheets, glass sets and similar are no longer judged by food discount levels because of a word like "rice" or "orange" in the name.
 - New price source: Catch-A-Price (`"source": "catchaprice"`), because QuickCompare refuses our networks. Same deal levels, price-drop rule, alerts and commands; QuickCompare stays available by changing `source`. Each site has its own block pause. Alerts start once our own history on the new site proves a price drop.
 - Cables, covers, screen guards, headphones, earbuds and power banks are alerted only from 95% off MRP.
 - 23 more search lists that showed deals in a test: smartwatches, chargers, smart bulbs, bedsheets, fans, toys and others (at most 66 list loads and 15 product checks per location).

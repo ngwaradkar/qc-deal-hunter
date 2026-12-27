@@ -137,6 +137,28 @@ def test_page_that_disagrees_with_the_list_stops_the_alert(world, page):
     assert world.opened and not world.notifier.sent and not out.confirmed
 
 
+def _page_without_mrp(price=100):
+    page = _card(price, 400)
+    page["offers"][0]["amounts"].pop()
+    return page
+
+
+def test_page_that_shows_no_mrp_confirms_the_price_and_the_alert_says_so(world):
+    # Some product pages show the shop's price without its MRP; that is missing, not different.
+    _history(world)
+    world.scan([_card(100, 400)], page=_page_without_mrp())
+    (c, d, _), = world.notifier.sent
+    assert d.status == "confirmed" and c["mrp"] == 400
+    text, _, _ = deal_message(c, d, SimpleNamespace(usual=200, lowest=200), [], LOC, "new deal")
+    assert "MRP ₹400, not shown on the product page" in text
+
+
+def test_page_without_mrp_but_another_price_stops_the_alert(world):
+    _history(world)
+    world.scan([_card(100, 400)], page=_page_without_mrp(150))
+    assert world.opened and not world.notifier.sent
+
+
 def test_product_checks_are_capped(world):
     world.cfg["catchaprice"]["max_product_checks"] = 1
     shops = [("blinkit", f"https://blinkit.com/prn/farm-basmati-rice/prid/{i}") for i in (7, 8)]
@@ -238,8 +260,8 @@ def test_data_refusals_stop_the_scan():
 # ------------------------------------------------------------------ settings, browser, rules
 def test_configured_lists_stay_within_the_load_budget():
     c = config.load_static_config()["catchaprice"]
-    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 66
-    assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 15
+    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 80
+    assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 25
 
 
 def test_unknown_source_is_an_error():
