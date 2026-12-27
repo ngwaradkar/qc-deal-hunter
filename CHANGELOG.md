@@ -4,6 +4,7 @@
 
 - New price source: Catch-A-Price (`"source": "catchaprice"`), because QuickCompare refuses our networks. Same deal levels, price-drop rule, alerts and commands; QuickCompare stays available by changing `source`. Each site has its own block pause. Alerts start once our own history on the new site proves a price drop.
 - Cables, covers, screen guards, headphones, earbuds and power banks are alerted only from 95% off MRP.
+- Mobile phones qualify from 40% off MRP and home appliances from 65% (was 75%).
 - New lists: Redmi and Samsung phones, air fryers, irons, mixer grinders, kettles, trimmers, speakers and TV accessories (at most 41 list loads per location, was 30).
 - Deals without price history are alerted at once, marked "not confirmed as a real drop" (`alerts.alert_without_history`, on). Discount levels are unchanged, and a product known to be at its usual price is still not alerted. Deals already alerted no longer use up product-page checks.
 - Old QuickCompare prices (7–15 December) of 218 listings that clearly match a Catch-A-Price listing are added to the GitHub price history once. They are stored encrypted in `seed/old_prices.enc`.

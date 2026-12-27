@@ -71,7 +71,7 @@ def test_other_good_follows_threshold(cfg):
     types = load_types(cfg)
     assert types[-1].id == "other" and types[-1].good == 80
     assert by_id(cfg, "staple").good == 50
-    assert min_good(types) == 50
+    assert min_good(types) == by_id(cfg, "phone").good == 40
 
 
 def test_tier_boundaries(cfg):
@@ -150,3 +150,21 @@ def test_cake_is_packaged_not_fruit(cfg):
     assert kind(cfg, "Plum Cake 300 g", "cake") == "packaged"
     assert kind(cfg, "Britannia Fruit Cake 100 g", "cake") == "packaged"
     assert kind(cfg, "Fresh Plum 500 g", "fruits") == "fresh"
+
+
+@pytest.mark.parametrize("name,context,expected", [
+    ("Redmi a7 pro 5g smartphone (4 gb, 128 gb, black)", "redmi phones (electronics)", "phone"),
+    ("Samsung galaxy s25 fe 5g white 128 gb", "samsung phones (electronics)", "phone"),
+    ("Homebasic steam iron (1000 w, blue)", "irons (electronics)", "appliance"),
+    ("Lifelong air fryer llhf25 1 year warranty 1 pc", "air fryers (electronics)", "appliance"),
+    ("Tekcool air fryer liner", "air fryers (electronics)", "other"),
+    ("Samsung Galaxy S25 Silicone Case", "samsung phones (electronics)", "other"),
+    ("Tempered Glass for Redmi Note 13", "redmi phones (electronics)", "accessory"),
+    ("Redmi Buds 5 TWS Earbuds", "redmi phones (electronics)", "audio"),
+    ("Universal Mobile Phone Holder", "phone accessories (electronics)", "other"),
+    ("Tide power gel liquid detergent for front load washing machine", "detergent, floor cleaner", "packaged"),
+    ("IceDot Mag Air Magnetic Mobile Phone Cooler", "phone accessories (electronics)", "other"),
+    ("Galaxy Smooth Milk Chocolate Bar", "chocolate, sweets", "packaged"),
+])
+def test_phones_and_appliances_but_not_their_accessories(name, context, expected):
+    assert classify(name, context, load_types(load_static_config())).id == expected

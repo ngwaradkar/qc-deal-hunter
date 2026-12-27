@@ -83,13 +83,13 @@ def test_cold_category_skipped_until_rescan_due(tmp_path):
     cat = {"name": "Tea", "source": "config", "path": "/search-results?q=tea"}
     loc = sc.loc["id"]
     assert sc._cold_skip(cat) is None                 # never read: read it
-    _read(db, loc, cat["path"], 30.0)
+    _read(db, loc, cat["path"], 15.0)
     assert sc._cold_skip(cat) is None                 # one cold read is not enough
     _read(db, loc, cat["path"], 0.0, status="empty")
     assert "cold" in sc._cold_skip(cat)               # two cold reads, last one just now: skip
     _read(db, "other_location", cat["path"], 90.0)
     assert "cold" in sc._cold_skip(cat)               # another location's reads do not count
-    _read(db, loc, cat["path"], 45.0)                 # within 10 points of the lowest (staple) level 50%: warm
+    _read(db, loc, cat["path"], 35.0)                 # within 10 points of the lowest (phone) level 40%: warm
     assert sc._cold_skip(cat) is None
     with db.conn() as c:                              # cold again, but the last read is 4 h old: due
         _read(db, loc, cat["path"], 10.0)
@@ -144,11 +144,11 @@ def test_cold_skip_uses_lowest_level(tmp_path):
     db = Database(tmp_path / "t.sqlite3")
     sc = _scanner(db)
     cat = {"name": "Milk", "source": "config", "path": "/search-results?q=milk"}
-    _read(db, sc.loc["id"], cat["path"], 45.0)
-    _read(db, sc.loc["id"], cat["path"], 45.0)
-    assert sc._cold_skip(cat) is None                 # a 45% staple listing is near the 50% level
-    _read(db, sc.loc["id"], cat["path"], 30.0)
-    _read(db, sc.loc["id"], cat["path"], 30.0)
+    _read(db, sc.loc["id"], cat["path"], 35.0)
+    _read(db, sc.loc["id"], cat["path"], 35.0)
+    assert sc._cold_skip(cat) is None                 # a 35% phone listing is near the 40% level
+    _read(db, sc.loc["id"], cat["path"], 15.0)
+    _read(db, sc.loc["id"], cat["path"], 15.0)
     assert "cold" in sc._cold_skip(cat)
 
 

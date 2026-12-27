@@ -21,9 +21,9 @@ def _cfg(require=True):
 def test_required_drop_per_type():
     on, off = _cfg(True), _cfg(False)
     assert {t.id: required_drop(t, on) for t in load_types(on)} == {
-        "power_bank": 25, "accessory": 25, "audio": 30, "staple": 25, "packaged": 25, "fresh": 30, "other": 30}
+        "phone": 25, "appliance": 25, "power_bank": 25, "accessory": 25, "audio": 30, "staple": 25, "packaged": 25, "fresh": 30, "other": 30}
     assert {t.id: required_drop(t, off) for t in load_types(off)} == {
-        "power_bank": None, "accessory": None, "audio": 30, "staple": None, "packaged": None, "fresh": 30, "other": 30}
+        "phone": None, "appliance": None, "power_bank": None, "accessory": None, "audio": 30, "staple": None, "packaged": None, "fresh": 30, "other": 30}
 
 
 def _staple(price=40.0, site=None):
