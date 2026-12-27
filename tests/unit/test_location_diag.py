@@ -1,9 +1,11 @@
 """When location setup fails, the scan error says what page the site served
 (status, title, header, warning words) without any location details."""
+import os
+
 import pytest
 
 from scanner import location
-from scanner.browser import BrowserSession
+from scanner.browser import BrowserSession, SiteBlocked
 
 
 class _Page:
@@ -62,32 +64,99 @@ def test_failure_notice_escapes_error_text(monkeypatch, tmp_path):
     assert "A &amp; B &lt;x&gt;" in sent[0]
 
 
-def _set_location_env(monkeypatch, applied_seq, ok_seq):
-    """set_location with the site dialog replaced: one matching suggestion,
-    `applied_seq` says whether each click changed the stored location,
-    `ok_seq` whether verification then passed."""
-    loc = {"search_query": "q", "suggestion_title": "T", "suggestion_subtitle_contains": "S"}
-    s = type("S", (), {"goto": lambda self, path, settle_ms=0: object()})()
-    monkeypatch.setattr(location, "list_suggestions", lambda page, q: [("Other", "x"), ("T", "S city")])
-    page_kb = type("K", (), {"press": lambda self, k: None})()
-    monkeypatch.setattr(type(s), "goto", lambda self, path, settle_ms=0: type("P", (), {"keyboard": page_kb})())
-    clicks = []
-    monkeypatch.setattr(location, "choose", lambda page, q, i: clicks.append(i) or applied_seq[len(clicks) - 1])
-    checks = iter(ok_seq)
-    monkeypatch.setattr(location, "verify",
-                        lambda page, l: location.LocationCheck(next(checks), problems=["header shows elsewhere"]))
-    return s, loc, clicks
+LOC = {"search_query": "q", "suggestion_title": "T", "suggestion_subtitle_contains": "S", "expected_place_id": "right",
+       "expected_pincode": "1", "expected_formatted_address": "Right place", "expected_lat": 1.0, "expected_lon": 2.0}
+# Behaves like the site's location code: a late guess from the internet address on a
+# first visit, then a place lookup after the click that stores source "manual".
+SITE_HTML = """<header><button title="">loc</button></header>
+<div role=dialog><input placeholder="Search area, street or landmark"><ul><li><button>T<br>S city</button></li></ul></div>
+<script>
+const store = (id, name, source) => {
+  localStorage.setItem('geolocation', JSON.stringify({place_id: id, pincode: '1', formatted_address: name,
+                                                      latitude: 1, longitude: 2, source}));
+  document.querySelector('header button').title = name;
+};
+if (!localStorage.getItem('geolocation')) setTimeout(() => store('guess', 'Guess', 'ip'), %(guess_ms)d);
+else document.querySelector('header button').title = JSON.parse(localStorage.getItem('geolocation')).formatted_address;
+document.querySelector('li button').onclick = async () => {
+  try {
+    const r = await fetch('https://api.quickcompare.in/qc?type=placedetails');
+    if (!r.ok) throw 0;
+    store(await r.text(), 'Right place', 'manual');
+  } catch (e) {
+    const p = document.createElement('p'); p.setAttribute('role', 'alert'); p.textContent = "Couldn't set that place.";
+    document.querySelector('[role=dialog]').append(p);
+  }
+};
+</script>"""
 
 
-def test_location_click_that_does_not_apply_is_retried_once(monkeypatch):
-    s, loc, clicks = _set_location_env(monkeypatch, [False, True], [False, True])
-    assert location.set_location(s, loc).ok and clicks == [1, 1]
+@pytest.fixture(scope="module")
+def browser():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        try:
+            b = p.chromium.launch(channel=os.environ.get("QCDH_BROWSER_CHANNEL", "msedge") or None)
+        except Exception as e:  # noqa: BLE001 - no browser on this machine
+            pytest.skip(f"no browser: {type(e).__name__}")
+        yield b
+        b.close()
 
 
-def test_location_failure_says_the_click_did_not_apply(monkeypatch):
-    s, loc, clicks = _set_location_env(monkeypatch, [False, False], [False, False])
-    chk = location.set_location(s, loc)
-    assert not chk.ok and clicks == [1, 1]
-    text = "; ".join(chk.problems)
-    assert "attempt 2: the site's location did not change within 20 s" in text
-    assert "2 suggestions, 1 matching the configured place" in text
+@pytest.fixture
+def site(browser, monkeypatch):
+    """A fake of the site served inside the browser; nothing reaches the network."""
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    monkeypatch.setattr(location, "APPLY_TIMEOUT_MS", 3000)
+    lookups = []
+
+    def start(guess_ms=0, status=200, place="right"):
+        def api(route):
+            lookups.append(1)
+            route.fulfill(status=status, body=place, headers={"Access-Control-Allow-Origin": "*"})
+        ctx.route("**/*", lambda r: r.fulfill(body=SITE_HTML % {"guess_ms": guess_ms}, content_type="text/html"))
+        ctx.route("https://api.quickcompare.in/**", api)
+
+        def goto(path, settle_ms=0):
+            page.goto("https://quickcompare.in" + path)
+            return page
+        return type("S", (), {"goto": staticmethod(goto)})()
+    yield start, lookups
+    ctx.close()
+
+
+def test_late_guess_is_not_taken_for_the_chosen_place(site):
+    start, lookups = site
+    assert location.set_location(start(guess_ms=5000), LOC).ok      # guess arrives after suggestions are listed
+    assert len(lookups) == 1
+
+
+def test_guess_alone_never_counts_as_applied(browser):
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.route("**/*", lambda r: r.fulfill(body="<p>x</p>", content_type="text/html"))
+    page.goto("https://quickcompare.in/")
+    page.evaluate("localStorage.setItem('geolocation', JSON.stringify({place_id: 'guess', source: 'ip'}))")
+    assert page.evaluate(location.OUTCOME_JS, None) is False
+    ctx.close()
+
+
+def test_refused_place_lookup_is_reported_as_blocked(site):
+    start, lookups = site
+    with pytest.raises(SiteBlocked, match="location lookup"):
+        location.set_location(start(status=403), LOC)
+    assert len(lookups) == 1                                       # no second try at a service that refused us
+
+
+def test_failed_place_lookup_is_retried_once_and_explained(site):
+    start, lookups = site
+    chk = location.set_location(start(status=500), LOC)
+    assert not chk.ok and len(lookups) == 2
+    assert "attempt 2: the site said it could not set that place (1 suggestions, 1 matching" in "; ".join(chk.problems)
+
+
+def test_a_different_stored_place_is_not_clicked_again(site):
+    start, lookups = site
+    chk = location.set_location(start(place="wrong"), LOC)
+    assert not chk.ok and len(lookups) == 1 and "site stored a different place" in "; ".join(chk.problems)

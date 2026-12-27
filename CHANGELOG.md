@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27
+
+- Location setup no longer mistakes the site's own first-visit guess for the chosen place, and waits for that guess to finish so it cannot overwrite the choice.
+- When QuickCompare refuses only its location lookup (HTTP 403), the scan is reported as blocked and backs off, instead of reporting a wrong address.
+
 ## 2026-12-20
 
 - Location setup waits up to 20 s for the site to store the chosen place (was a fixed 4 s) and retries each matching suggestion once. When it still fails, the Telegram notice says whether the click never applied or the site stored a different place, plus how many suggestions matched.

@@ -8,7 +8,11 @@ from __future__ import annotations
 import json
 import logging
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from scanner.browser import SiteBlocked
 
@@ -107,21 +111,66 @@ def list_suggestions(page, query: str) -> list[tuple[str, str]]:
 
 
 GEO = "localStorage.getItem('geolocation')"
-APPLY_TIMEOUT_MS = 20000   # the site looks the place up after the click; slow from far-away runners
+API_HOST = "api.quickcompare.in"
+DEFAULT_TIMEOUT_MS = 15000   # the site's own guess from the internet address on a first visit
+APPLY_TIMEOUT_MS = 20000     # the site looks the chosen place up after the click
+# On a first visit the site stores a guess marked source "ip", sometimes seconds after
+# loading. Only a changed location that is not such a guess is the clicked place.
+OUTCOME_JS = """before => {
+  const now = localStorage.getItem('geolocation');
+  if (now && now !== before) {
+    try { if (JSON.parse(now).source !== 'ip') return 'applied'; } catch (e) {}
+  }
+  return document.querySelector('[role=dialog] [role=alert]') ? 'refused' : false;
+}"""
+NOT_APPLIED = {
+    "refused": "the site said it could not set that place",
+    "timeout": f"the site's location did not change within {APPLY_TIMEOUT_MS // 1000} s of the click",
+}
 
 
-def choose(page, query: str, index: int, timeout_ms: int = APPLY_TIMEOUT_MS) -> bool:
-    """Click suggestion `index` and wait until the site stores a different location.
-    Returns False when the stored location never changed (the click did not apply)."""
+def wait_default(page, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> None:
+    """Let the site finish its own first-visit guess, which would otherwise
+    overwrite a place chosen while that lookup is still running."""
+    try:
+        page.wait_for_function(f"{GEO} !== null", timeout=timeout_ms)
+    except PlaywrightTimeout:
+        log.info("the site stored no default location; continuing")
+
+
+def choose(page, query: str, index: int, timeout_ms: int = APPLY_TIMEOUT_MS) -> str:
+    """Click suggestion `index`; "applied" once the site stored a chosen place,
+    "refused" when its dialog shows an error, "timeout" when nothing happened."""
     list_suggestions(page, query)
     before = page.evaluate(GEO)
     page.locator("[role=dialog] li").nth(index).locator("button").first.click()
     try:
-        page.wait_for_function(f"{GEO} !== {json.dumps(before)}", timeout=timeout_ms)
-    except Exception:  # noqa: BLE001 - Playwright timeout: the location did not change
-        return False
-    page.wait_for_timeout(1500)   # let the header catch up with the stored location
-    return True
+        outcome = page.wait_for_function(OUTCOME_JS, arg=before, timeout=timeout_ms).json_value()
+    except PlaywrightTimeout:
+        return "timeout"
+    if outcome == "applied":
+        page.wait_for_timeout(1500)   # let the header catch up with the stored location
+    return outcome
+
+
+@contextmanager
+def refusals(page):
+    """Collects HTTP 403 answers of the site's data service while the block runs."""
+    seen: list[int] = []
+
+    def on_response(r):
+        if r.status == 403 and urlsplit(r.url).hostname == API_HOST:
+            seen.append(r.status)
+    page.on("response", on_response)
+    try:
+        yield seen
+    finally:
+        page.remove_listener("response", on_response)
+
+
+def _stop_if_refused(refused: list[int]) -> None:
+    if refused:
+        raise SiteBlocked("QuickCompare refused its location lookup (HTTP 403)")
 
 
 def set_location(session, loc: dict) -> LocationCheck:
@@ -129,25 +178,33 @@ def set_location(session, loc: dict) -> LocationCheck:
     trying only suggestions whose title/subtitle match the configuration, and
     accept the result only if verification passes."""
     page = session.goto("/", settle_ms=4000)
-    sugg = list_suggestions(page, loc["search_query"])
+    wait_default(page)
+    with refusals(page) as refused:
+        sugg = list_suggestions(page, loc["search_query"])
     cands = [i for i, (t, s) in enumerate(sugg)
              if t == loc["suggestion_title"] and loc["suggestion_subtitle_contains"] in s]
     log.info("location suggestions for %r: %s -> candidates %s", loc["search_query"], sugg, cands)
+    if not cands:
+        _stop_if_refused(refused)
     page.keyboard.press("Escape")
     found = f"{len(sugg)} suggestions, {len(cands)} matching the configured place"
     last = LocationCheck(ok=False, problems=[f"no matching suggestion ({found})"])
     for i in cands:
         for attempt in (1, 2):
             page = session.goto("/", settle_ms=3000)
-            applied = choose(page, loc["search_query"], i)
+            wait_default(page)
+            with refusals(page) as refused:
+                outcome = choose(page, loc["search_query"], i)
             last = verify(page, loc)
             if last.ok:
                 return last
-            note = (f"suggestion {i + 1} attempt {attempt}: "
-                    + ("site stored a different place" if applied
-                       else f"the site's location did not change within {APPLY_TIMEOUT_MS // 1000} s of the click"))
+            if outcome != "applied":
+                _stop_if_refused(refused)
+            note = f"suggestion {i + 1} attempt {attempt}: {NOT_APPLIED.get(outcome, 'site stored a different place')}"
             log.warning("%s; %s", note, last.problems)
             last.problems.append(f"{note} ({found})")
+            if outcome == "applied":
+                break   # a different place was stored; clicking it again gives the same one
     return last
 
 
