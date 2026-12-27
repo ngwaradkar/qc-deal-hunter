@@ -104,6 +104,11 @@ def cmd_check(args):
     try:
         allowed = all(robots.check(p) for p in ("/", "/deals", "/c/milk?sort=discount_high_low", "/p/x",
                                                     "/search-results?q=curd&sort=discount_high_low"))
+        from config import load_static_config
+        from scanner.catchaprice import HOME, list_path
+        from sites import CATCHAPRICE
+        paths = [HOME, HOME + "/product/1", *(list_path(e) for e in load_static_config()["catchaprice"]["lists"])]
+        allowed = allowed and all(robots.check(p, CATCHAPRICE.base) for p in paths)
         print("robots.txt allows scanned paths:", allowed)
         ok &= allowed
     except Exception as e:  # noqa: BLE001

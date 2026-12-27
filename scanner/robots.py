@@ -9,7 +9,7 @@ import httpx
 
 from config import SITE
 
-_cache: dict = {"rules": None, "at": 0.0}
+_cache: dict[str, tuple[float, list]] = {}      # site address -> (read at, rules)
 
 
 def parse(text: str, agent: str = "*") -> list[tuple[bool, str]]:
@@ -52,15 +52,15 @@ def allowed(path_and_query: str, rules: list[tuple[bool, str]]) -> bool:
     return verdict
 
 
-def rules(max_age_s: int = 6 * 3600) -> list[tuple[bool, str]]:
-    if _cache["rules"] is not None and time.time() - _cache["at"] < max_age_s:
-        return _cache["rules"]
-    r = httpx.get(f"{SITE}/robots.txt", timeout=20, follow_redirects=True)
+def rules(max_age_s: int = 6 * 3600, base: str = SITE) -> list[tuple[bool, str]]:
+    at, known = _cache.get(base, (0.0, None))
+    if known is not None and time.time() - at < max_age_s:
+        return known
+    r = httpx.get(f"{base}/robots.txt", timeout=20, follow_redirects=True)
     r.raise_for_status()
-    _cache["rules"] = parse(r.text)
-    _cache["at"] = time.time()
-    return _cache["rules"]
+    _cache[base] = (time.time(), parse(r.text))
+    return _cache[base][1]
 
 
-def check(path_and_query: str) -> bool:
-    return allowed(path_and_query, rules())
+def check(path_and_query: str, base: str = SITE) -> bool:
+    return allowed(path_and_query, rules(base=base))

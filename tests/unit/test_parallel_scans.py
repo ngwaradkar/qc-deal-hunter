@@ -14,6 +14,7 @@ def _app(monkeypatch, tmp_path, locs):
     app = runner.App(mode="ci")
     cfg = copy.deepcopy(config.load_static_config())
     cfg["paused"] = False
+    cfg["source"] = "quickcompare"   # these tests replace the QuickCompare scanner
     cfg["locations"] = locs
     app.cfg = lambda: cfg
     return runner, app

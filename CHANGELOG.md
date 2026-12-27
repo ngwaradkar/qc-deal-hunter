@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- New price source: Catch-A-Price (`"source": "catchaprice"`), because QuickCompare refuses our networks. Same deal levels, price-drop rule, alerts and commands; QuickCompare stays available by changing `source`. Each site has its own block pause. Alerts start once our own history on the new site proves a price drop.
 - Location setup no longer mistakes the site's own first-visit guess for the chosen place, and waits for that guess to finish so it cannot overwrite the choice.
 - When QuickCompare refuses only its location lookup (HTTP 403), the scan is reported as blocked and backs off, instead of reporting a wrong address.
 

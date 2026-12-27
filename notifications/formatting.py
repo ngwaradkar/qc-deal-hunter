@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from config import IST, PLATFORM_DISPLAY
 from intelligence.deal_types import TIER_EMOJI, TIER_LABEL
 from intelligence.units import parse_pack
+from sites import QUICKCOMPARE, site_of
 
 
 def esc(s) -> str:
@@ -84,7 +85,7 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
     if c.get("outbound_url"):
         buttons.append((f"🛍 View deal on {plat(c.get('platform'))}", c["outbound_url"]))
     if c.get("url"):
-        buttons.append(("🔍 Compare on QuickCompare", c["url"]))
+        buttons.append((f"🔍 Compare on {(site_of(c['url']) or QUICKCOMPARE).name}", c["url"]))
     return "\n".join(lines), buttons, c.get("image_url")
 
 

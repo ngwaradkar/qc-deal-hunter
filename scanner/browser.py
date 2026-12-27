@@ -13,8 +13,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error as PWError
 from playwright.sync_api import Page, sync_playwright
 
-from config import PROFILE_DIR, SITE
+from config import PROFILE_DIR
 from scanner import robots
+from sites import QUICKCOMPARE, Site
 
 log = logging.getLogger("scanner.browser")
 
@@ -60,13 +61,15 @@ class ScanAborted(RuntimeError):
 
 
 class SiteBlocked(ScanAborted):
-    """QuickCompare refused the connection (HTTP 403, e.g. a CDN block of this
+    """The site refused the connection (HTTP 403, e.g. a CDN block of this
     network). Retrying would only add requests, so the scan stops at once."""
 
 
 class BrowserSession:
-    def __init__(self, location_id: str, scfg: dict, deadline: float | None = None):
+    def __init__(self, location_id: str, scfg: dict, deadline: float | None = None,
+                 site: Site = QUICKCOMPARE):
         self.location_id = location_id
+        self.site = site
         self.scfg = scfg
         self.deadline = deadline
         self.outbound: list[str] = []
@@ -86,7 +89,7 @@ class BrowserSession:
         self.close()
 
     def start(self):
-        profile = PROFILE_DIR / self.location_id
+        profile = PROFILE_DIR / (self.location_id + self.site.profile_suffix)
         profile.mkdir(parents=True, exist_ok=True)
         self._pw = sync_playwright().start()
         args = ["--start-minimized"] if self.scfg.get("start_minimized", True) else []
@@ -126,7 +129,7 @@ class BrowserSession:
         # so skipping their download makes pages load faster and uses less CPU and data.
         if self.scfg.get("block_images_fonts", True) and req.resource_type in ("image", "media", "font"):
             return route.abort()
-        if req.is_navigation_request() and not host.endswith("quickcompare.in"):
+        if req.is_navigation_request() and not self.site.owns(host):
             try:
                 top = req.frame.parent_frame is None
             except PWError:
@@ -149,9 +152,9 @@ class BrowserSession:
         self._last_nav = time.time()
 
     def goto(self, path: str, settle_ms: int = 2500) -> Page:
-        if not robots.check(path):
+        if not robots.check(path, self.site.base):
             raise PermissionError(f"robots.txt disallows {path}")
-        url = SITE + path
+        url = self.site.base + path
         last: Exception | None = None
         for attempt in range(self.scfg["retries"]):
             self.check_deadline()
@@ -160,8 +163,8 @@ class BrowserSession:
                 self.navigations += 1
                 resp = self.page.goto(url, wait_until="domcontentloaded")
                 self.last_status = resp.status if resp is not None else None
-                if resp is not None and resp.status == 403:
-                    raise SiteBlocked(f"QuickCompare refused the connection: {self.describe_page()}")
+                if resp is not None and resp.status in self.site.refused:
+                    raise SiteBlocked(f"{self.site.name} refused the connection: {self.describe_page()}")
                 if resp is not None and resp.status in (429, 503):
                     raise RuntimeError(f"HTTP {resp.status} (rate limited/unavailable)")
                 self.page.wait_for_timeout(settle_ms)

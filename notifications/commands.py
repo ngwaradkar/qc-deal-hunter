@@ -10,6 +10,7 @@ from config import IST, PLATFORM_DISPLAY, canonical_platform, enabled_platforms
 from intelligence.deal_types import load_types, required_drop
 from intelligence.feedback import prefs_from_votes
 from notifications.formatting import deal_line, esc, ist, plat, rs
+from sites import site_for
 
 log = logging.getLogger("notifications.commands")
 
@@ -115,9 +116,10 @@ class CommandHandler:
 
     # ------------------------------------------------------------------
     def cmd_start(self, args):
-        return ("👋 <b>QuickCompare Deal Hunter</b>\nI watch QuickCompare for verified deals and alert you here. "
+        site = site_for(self.app.cfg()).name
+        return (f"👋 <b>QuickCompare Deal Hunter</b>\nI watch {site} for verified deals and alert you here. "
                 "A deal's level depends on the product type:\n" + self._levels() + "\n\n"
-                "Delivery fees and the final payable amount are not shown by QuickCompare.\n\n" + self.cmd_help(args))
+                f"Delivery fees and the final payable amount are not shown by {site}.\n\n" + self.cmd_help(args))
 
     def _levels(self) -> str:
         cfg = self.app.cfg()
@@ -237,7 +239,7 @@ class CommandHandler:
             last = self.app.db.last_scans(1, loc["id"])
             v = ("verified ✅" if last and last[0]["location_verified"] else "not verified ❌") if last else "never scanned"
             lines.append(f"• <code>{loc['id']}</code> — {esc(loc['label'])} — {'enabled' if loc['enabled'] else 'disabled'} — {v}"
-                         f"\n  QuickCompare place: {esc(loc['expected_formatted_address'])}")
+                         f"\n  Place: {esc(loc['expected_formatted_address'])}")
         return "\n".join(lines)
 
     def cmd_threshold(self, args):
@@ -264,7 +266,7 @@ class CommandHandler:
         except ValueError:
             return "Please give minutes, e.g. /interval 60"
         if not 20 <= v <= 1440:
-            return "Interval must be 20–1440 minutes (be gentle with QuickCompare)."
+            return "Interval must be 20–1440 minutes (be gentle with the site)."
         self.app.db.update_overrides(scan_interval_minutes=v)
         self.app.reschedule()
         return f"Scan interval set to {v} minutes. Next scan: {self.app.next_scan_text()}"

@@ -42,3 +42,7 @@ All findings below were observed on the live site; nothing is assumed.
 Platforms seen at Location 1: Amazon Now, Zepto, BigBasket, Blinkit, Instamart, Flipkart Minutes, DMart, JioMart (often "Closed"), Milkbasket.
 
 Notable: some listings embed a best-before date ("Frubon Dahi … (BBD:08-12-2026)"); these are flagged as near-expiry clearance.
+
+## Catch-A-Price (2026-12-27)
+
+robots.txt allows all paths; the terms do not mention automated use. No login. Page structures and limits: `docs/superpowers/specs/2026-12-27-catchaprice-source-design.md`; selectors: `scanner/catchaprice.py`. An app advert ("Not now") appears a few seconds after the first page and covers it.

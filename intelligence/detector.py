@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
+from sites import site_of
+
 from .deal_types import classify, deal_score, load_types, required_drop, tier
 from .history import HistoryStats
 from .units import best_before, mrp_discount, packs_equal, parse_pack, reference_mrp
@@ -65,7 +67,7 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     if not c.get("in_stock"):
         reasons.append("out of stock")
     if not c.get("verified_product_page"):
-        reasons.append("not verified on the QuickCompare product page")
+        reasons.append("not verified on the product page")
     if not c.get("name_verified"):
         reasons.append("product name not verified")
     pack = parse_pack(c.get("pack_raw"))
@@ -76,8 +78,8 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         reasons.append(f"pack size not verifiable ({c.get('pack_raw')!r})")
     if c.get("card_pack_raw") and pack and not packs_equal(pack, parse_pack(c["card_pack_raw"])):
         reasons.append(f"pack size mismatch: listing {c['card_pack_raw']!r} vs product page {c.get('pack_raw')!r}")
-    if not (c.get("url") or "").startswith("https://quickcompare.in/p/"):
-        reasons.append("no valid QuickCompare product link")
+    if site_of(c.get("url")) is None:
+        reasons.append("no valid product link")
     try:
         age = now - datetime.fromisoformat(c["observed_at"])
         if age > timedelta(minutes=ver["max_price_age_minutes"]):

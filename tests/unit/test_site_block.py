@@ -37,7 +37,7 @@ class _Page:
 
 
 def _session(status, monkeypatch):
-    monkeypatch.setattr(browser.robots, "check", lambda path: True)
+    monkeypatch.setattr(browser.robots, "check", lambda path, base: True)
     monkeypatch.setattr(browser.time, "sleep", lambda s: None)
     s = BrowserSession("l", {"retries": 3, "min_navigation_interval_seconds": 0})
     s.page = _Page(status)
@@ -106,6 +106,7 @@ def _app(monkeypatch, tmp_path, parallel=False):
     app = runner.App(mode="ci")
     cfg = copy.deepcopy(config.load_static_config())
     cfg["paused"] = False
+    cfg["source"] = "quickcompare"   # these tests replace the QuickCompare scanner
     cfg["locations"] = copy.deepcopy(LOCS)
     cfg["scanner"]["parallel_locations"] = parallel
     app.cfg = lambda: cfg

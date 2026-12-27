@@ -23,7 +23,9 @@ from database.db import Database, iso
 from notifications.commands import COMMANDS, CommandHandler, daily_summary
 from notifications.notifier import Notifier
 from notifications.telegram import TelegramClient
+from scanner.cap_scan import CatchaScanner
 from scanner.scan import LocationScanner, ScanOutcome
+from sites import CATCHAPRICE, QUICKCOMPARE, Site, site_for
 
 log = logging.getLogger("runner")
 STOP_FLAG = DATA_DIR / "stop.flag"
@@ -90,6 +92,12 @@ def next_ci_run(now_utc: datetime) -> datetime:
 BLOCK_ROUNDS, BLOCK_UNTIL = "blocked_rounds", "blocked_until"
 
 
+def block_keys(site: Site) -> tuple[str, str]:
+    """Settings holding a site's block state: one site's refusals must not pause the other."""
+    suffix = "" if site is QUICKCOMPARE else f":{site.id}"
+    return BLOCK_ROUNDS + suffix, BLOCK_UNTIL + suffix
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -150,9 +158,10 @@ class App:
             log.info("scan already running; %s trigger skipped", trigger)
             return []
         try:
-            until = self.db.get_setting(BLOCK_UNTIL)
+            site = site_for(cfg)
+            until = self.db.get_setting(block_keys(site)[1])
             if trigger == "schedule" and until and utcnow() < datetime.fromisoformat(until):
-                log.info("QuickCompare refused recent scans; scheduled scans paused until %s", until)
+                log.info("%s refused recent scans; scheduled scans paused until %s", site.name, until)
                 return []
             locs = [loc for loc in cfg["locations"] if loc["enabled"]]
             self.progress = {"active": True, "location": ", ".join(l["label"] for l in locs), "step": "starting",
@@ -172,49 +181,52 @@ class App:
                     outs.append(self._scan_location(cfg, loc, trigger, baseline))
                     if outs[-1].status == "blocked":
                         break
-            self._record_block(outs)
+            self._record_block(outs, site)
             return outs
         finally:
             self.progress = {"active": False}
             self.scan_lock.release()
 
-    def _record_block(self, outs: list) -> None:
+    def _record_block(self, outs: list, site: Site = QUICKCOMPARE) -> None:
         """Consecutive refused rounds pause scheduled scans (1 h, 2 h, then 4 h), so a
         blocked network is not asked again every 30 minutes. One notice when blocking
-        starts and one when QuickCompare answers again."""
-        rounds = int(self.db.get_setting(BLOCK_ROUNDS) or 0)
+        starts and one when the site answers again."""
+        rounds_key, until_key = block_keys(site)
+        rounds = int(self.db.get_setting(rounds_key) or 0)
         if any(o.status == "blocked" for o in outs):
             rounds += 1
             pause = block_pause_minutes(rounds)
             until = utcnow() + timedelta(minutes=pause)
-            self.db.set_setting(BLOCK_ROUNDS, rounds)
-            self.db.set_setting(BLOCK_UNTIL, until.isoformat(timespec="seconds"))
-            log.warning("QuickCompare refused the scan (blocked round %d); pausing scheduled scans for %d min",
-                        rounds, pause)
+            self.db.set_setting(rounds_key, rounds)
+            self.db.set_setting(until_key, until.isoformat(timespec="seconds"))
+            log.warning("%s refused the scan (blocked round %d); pausing scheduled scans for %d min",
+                        site.name, rounds, pause)
             if rounds == 1 and self.notifier:
                 self.notifier.send_text(
-                    "⛔ <b>QuickCompare is refusing this scanner's connection</b> (HTTP 403 — its network is blocked "
+                    f"⛔ <b>{site.name} is refusing this scanner's connection</b> (HTTP 403/429 — its network is blocked "
                     f"for now). Scans pause for {pause // 60} h, then for longer while it lasts; commands still work. "
                     "These are refused scans, not '0 deals'.")
         elif rounds and any(o.status in ("ok", "partial") for o in outs):
-            self.db.set_setting(BLOCK_ROUNDS, 0)
-            self.db.set_setting(BLOCK_UNTIL, None)
+            self.db.set_setting(rounds_key, 0)
+            self.db.set_setting(until_key, None)
             if self.notifier:
-                self.notifier.send_text(f"✅ QuickCompare is reachable again after {rounds} blocked round(s); "
+                self.notifier.send_text(f"✅ {site.name} is reachable again after {rounds} blocked round(s); "
                                         "scanning resumed.")
 
     def block_status_text(self) -> str:
-        until = self.db.get_setting(BLOCK_UNTIL)
+        site = site_for(self.cfg())
+        until = self.db.get_setting(block_keys(site)[1])
         if not until or utcnow() >= datetime.fromisoformat(until):
             return ""
-        return ("⛔ QuickCompare refused recent scans; scheduled scans paused until "
+        return (f"⛔ {site.name} refused recent scans; scheduled scans paused until "
                 + datetime.fromisoformat(until).astimezone(IST).strftime("%I:%M %p IST"))
 
     def _scan_location(self, cfg: dict, loc: dict, trigger: str, baseline: bool) -> ScanOutcome:
         prev = self.db.last_scans(1, loc["id"])
         log.info("scan start: %s (%s)", loc["id"], trigger)
         try:
-            out = LocationScanner(self.db, cfg, loc, trigger, self.notifier, self._progress(loc["label"]),
+            scanner = CatchaScanner if site_for(cfg) is CATCHAPRICE else LocationScanner
+            out = scanner(self.db, cfg, loc, trigger, self.notifier, self._progress(loc["label"]),
                                   baseline=baseline).run()
         except Exception as e:  # noqa: BLE001 - run() records its own failures; this is a last resort
             log.error("scan of %s crashed: %s", loc["id"], traceback.format_exc())

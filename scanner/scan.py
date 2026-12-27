@@ -26,6 +26,7 @@ from scanner.browser import BrowserSession, ScanAborted, SiteBlocked
 
 log = logging.getLogger("scanner.scan")
 ROWS = 'div[role=button][aria-label*="₹"]'
+CAP_PREFIX = "cap:"      # product keys of the Catch-A-Price scanner (scanner/cap_scan.py)
 OPEN_IN = 'button[aria-label^="Open in "]'
 # QuickCompare's own message when a product link no longer resolves at this location.
 GONE_TEXT = re.compile(r"couldn.t find this product", re.I)
@@ -103,7 +104,7 @@ class LocationScanner:
         return oid
 
     def _check_location(self, s) -> None:
-        chk = location.verify(s.page, self.loc)
+        chk = self._verify_location(s)
         if not chk.ok:
             raise LocationDrift("; ".join(chk.problems))
 
@@ -523,6 +524,46 @@ class LocationScanner:
             return True
         return False
 
+    # ------------------------------------------------------------ site-specific steps
+    # (another site's scanner overrides these, `recheck`, `_owns_key` and `_muted`)
+    def _session(self, deadline: float):
+        return BrowserSession(self.loc["id"], self.scfg, deadline)
+
+    def _ensure_location(self, s):
+        return location.ensure(s, self.loc)
+
+    def _verify_location(self, s):
+        return location.verify(s.page, self.loc)
+
+    def _collect(self, s) -> bool:
+        """Read every listing of this scan and leave the home page open; returns whether
+        the price-drop section was read."""
+        trending_home = s.page.evaluate(discovery.TRENDING_JS)
+        if trending_home:
+            self.db.set_setting("last_trending", trending_home)
+        try:
+            self.scan_deals(s)
+            deals_ok = True
+        except (ScanAborted, LocationDrift):
+            raise
+        except Exception as e:  # noqa: BLE001
+            deals_ok = False
+            log.warning("deals section failed: %s", e)
+            self.db.add_scan_category(self.scan_id, category="Price drops (/deals)", source="deals",
+                                      url="/deals", status="failed", error=str(e)[:300])
+        s.goto("/", settle_ms=3000)
+        self.scan_categories(s, s.page)
+        s.goto("/", settle_ms=2500)
+        return deals_ok
+
+    def _owns_key(self, key: str) -> bool:
+        """Whether an alert-state key belongs to this scanner's site: a scan of one site
+        says nothing about deals seen on the other."""
+        return not key.startswith(CAP_PREFIX)
+
+    def _muted(self, c: dict) -> bool:
+        return self.db.is_muted(c["product_key"], c["price"])
+
     # ------------------------------------------------------------ main
     def run(self) -> ScanOutcome:
         self.scan_id = self.db.start_scan(self.loc["id"], self.trigger)
@@ -535,9 +576,9 @@ class LocationScanner:
         status = "failed"
         detected = False
         try:
-            with BrowserSession(self.loc["id"], self.scfg, deadline) as s:
+            with self._session(deadline) as s:
                 self.progress("verifying location")
-                chk = location.ensure(s, self.loc)
+                chk = self._ensure_location(s)
                 address = chk.address
                 if not chk.ok:
                     s.screenshot(EVIDENCE_DIR / f"scan{self.scan_id}_location_failed.png")
@@ -548,23 +589,8 @@ class LocationScanner:
                     out.status, out.error = "location_failed", "; ".join(chk.problems)
                     return out
                 verified_start = True
-                trending_home = s.page.evaluate(discovery.TRENDING_JS)
-                if trending_home:
-                    self.db.set_setting("last_trending", trending_home)
-                try:
-                    self.scan_deals(s)
-                    deals_ok = True
-                except (ScanAborted, LocationDrift):
-                    raise
-                except Exception as e:  # noqa: BLE001
-                    deals_ok = False
-                    log.warning("deals section failed: %s", e)
-                    self.db.add_scan_category(self.scan_id, category="Price drops (/deals)", source="deals",
-                                              url="/deals", status="failed", error=str(e)[:300])
-                s.goto("/", settle_ms=3000)
-                self.scan_categories(s, s.page)
-                s.goto("/", settle_ms=2500)
-                end = location.verify(s.page, self.loc)
+                deals_ok = self._collect(s)
+                end = self._verify_location(s)
                 verified_end = end.ok
                 if not end.ok:
                     raise LocationDrift("; ".join(end.problems))
@@ -651,7 +677,7 @@ class LocationScanner:
         Returns sent | uncertain | failed | skipped | held | cap."""
         if self.alerts_sent >= self.cfg["alerts"]["max_alerts_per_scan"]:
             return "cap"
-        if self.db.is_muted(c["product_key"], c["price"]):
+        if self._muted(c):
             log.info("alert for %s skipped: muted with 👎", c["name"])
             return "skipped"
         state = self.db.get_alert_state(k)
@@ -755,6 +781,8 @@ class LocationScanner:
         confirmed_keys = {k for _, k, *_ in confirmed}
         for row in self.db.all_alert_states(self.loc["id"]):
             key = row["key"]
+            if not self._owns_key(key):
+                continue
             if key in confirmed_keys or row["state"] in ("ended",) or key in self.unchanged_states:
                 continue
             entry = decided.get(key)

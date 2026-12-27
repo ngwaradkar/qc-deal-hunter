@@ -1,6 +1,6 @@
 # Catch-A-Price as a second price source (2026-12-27)
 
-Status: proposed, waiting for the user's approval. Nothing is built.
+Status: approved by the user on 2026-12-27, with the exact address.
 
 ## Why
 QuickCompare refuses GitHub's runners (since 8 Dec) and the home Wi-Fi (since
@@ -46,7 +46,7 @@ data, plus place selection. A new scan flow uses it and hands observations to th
 existing `_evaluate`, `_send` and `detect_and_alert`.
 
 **Place.** Search text is either the PIN code or the location's existing
-`search_query` (the user decides, see below); no secret changes. Accepted only
+`search_query` or full address (the user chose the exact address); no secret changes. Accepted only
 if the site's PIN code equals `expected_pincode` and the point is within 5 km
 (PIN code) or 500 m (address). Checked before and after the scan, and before
 each alert. Otherwise: `location_failed`, no alerts.
@@ -103,7 +103,11 @@ write to the site's support address first; its reply overrides this design.
 - Prices are the site's; only 5 were compared with ours
   by hand (2 by shop id, 1 by name, 2 by an identical price and MRP pair only).
 
-## Open decision for the user
+## Decided by the user: exact address
+The site's lookup is exact for one form of an address and kilometres off for
+another, so `search_query`, the full address and `search_query` + PIN are tried
+in turn; the 500 m and PIN checks decide.
+
 | | PIN code only | Exact address |
 |---|---|---|
 | Shared with the site | the area | the same search text QuickCompare got |
