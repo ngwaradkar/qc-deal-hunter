@@ -33,6 +33,7 @@ def test_parse_price_history_table():
 
 def _cfg():
     cfg = copy.deepcopy(config.load_static_config())
+    cfg["alerts"]["alert_without_history"] = False   # the proof rule itself is tested here
     return cfg
 
 

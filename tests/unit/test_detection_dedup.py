@@ -16,6 +16,7 @@ def cfg():
     c = copy.deepcopy(load_static_config())
     c["paused"] = False
     c["alerts"]["require_history"] = False   # tests below set it on where they need it
+    c["alerts"]["alert_without_history"] = False
     return c
 
 

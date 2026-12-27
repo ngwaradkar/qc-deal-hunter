@@ -142,10 +142,13 @@ class CatchaScanner(LocationScanner):
             # Judged as if its product page had been read, so that "no history yet" is told apart
             # from "qualifies"; only the latter needs (and gets) the page check before any alert.
             c.update(verified_product_page=True, url=CATCHAPRICE.product_prefix)
-            _, d, _, _ = self._evaluate(c, now)
+            k, d, _, _ = self._evaluate(c, now)
             if d.status in ("confirmed", "promising"):
                 self.cov["candidates"] += 1
-            if d.status == "confirmed":
+            # A deal that would not be sent again (already alerted, or disliked) needs no page check.
+            state = self.db.get_alert_state(k)
+            if d.status == "confirmed" and not self._muted(c) and dedup.should_alert(
+                    dict(state) if state else None, c["price"], now, self.cfg)[0]:
                 c.update(verified_product_page=False, url=None)
                 ready.append((d.score, c))
             self.product_obs.append(c)

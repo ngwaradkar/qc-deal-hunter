@@ -2,7 +2,9 @@
 verification check passes, and, for types with a required drop (see
 `deal_types.required_drop`), the price is far enough below its normal price:
 our 30-day history when sufficient, else QuickCompare's 7-day price table.
-Without either, such a deal is *promising* (listed, not alerted)."""
+Without either, such a deal is *promising* (listed, not alerted), unless
+`alerts.alert_without_history` lets it through, marked as unproven, on its own
+app's MRP (not one taken from other apps)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -139,7 +141,8 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
                           f"(need ≥{need_drop:g}%)")]
     elif not hist.sufficient:
         d.metrics["history_status"] = "insufficient"
-        if need_drop is not None:
+        unproven_ok = cfg.get("alerts", {}).get("alert_without_history") and not mrp_note
+        if need_drop is not None and not unproven_ok:
             d.status = "promising"
             d.reasons = [f"{t.label}: needs {'our own ' if t.own_history_only else ''}price history to judge ({hist.note})"]
         else:

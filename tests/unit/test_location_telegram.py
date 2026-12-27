@@ -232,7 +232,7 @@ def test_alert_long_name_fits_photo():
 
 def test_alert_history_lines():
     c, d, h, p = _milk()
-    assert "no price history yet" in deal_message(c, d, h, p, LOC, "new deal")[0]
+    assert "No price history yet" in deal_message(c, d, h, p, LOC, "new deal")[0]
     c, d, h, p = _milk(prior=[30, 31, 30, 32])
     t = deal_message(c, d, h, p, LOC, "new deal")[0]
     assert "usual ₹30" in t and "Lowest we've seen" in t

@@ -75,7 +75,7 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
     elif hs == "usual_price":
         hist = "📊 About its usual price"
     else:
-        hist = "🆕 New — no price history yet"
+        hist = "🆕 No price history yet — not confirmed as a real drop"
     others = sorted((p for p in peers if p.get("in_stock") and p.get("price") and p.get("platform") != c.get("platform")),
                     key=lambda p: p["price"])
     if others and others[0]["price"] > c["price"]:

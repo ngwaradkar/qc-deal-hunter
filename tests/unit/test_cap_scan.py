@@ -60,6 +60,7 @@ class Session:
 def world(tmp_path, monkeypatch):
     cfg = copy.deepcopy(config.load_static_config())
     cfg.update(paused=False, source="catchaprice")
+    cfg["alerts"]["alert_without_history"] = False      # tests below set it on where they need it
     cfg["catchaprice"]["lists"] = [{"name": "atta, rice, dal", "category": "Atta, Rice & Dal", "loads": 1}]
     w = SimpleNamespace(db=Database(tmp_path / "t.sqlite3"), cfg=cfg, notifier=Notifier(), lists=[], page=None, opened=[])
 
@@ -303,3 +304,38 @@ def test_each_site_has_its_own_block_pause(monkeypatch, tmp_path):
     assert [o.status for o in app.run_scans("schedule")] == ["ok"] and used == ["qc", "cap"]
     cfg["source"] = "quickcompare"
     assert "QuickCompare refused" in app.block_status_text()        # still paused for the blocked site
+
+
+# ------------------------------------------------------------------ alerts before there is price history
+def test_new_product_is_alerted_as_unproven_when_allowed(world):
+    world.cfg["alerts"]["alert_without_history"] = True
+    world.scan([_card(100, 400)])
+    (c, d, reason), = world.notifier.sent
+    assert d.metrics["history_status"] == "insufficient" and world.opened
+    text, _, _ = deal_message(c, d, SimpleNamespace(usual=None, lowest=None), [], LOC, reason)
+    assert "not confirmed as a real drop" in text
+
+
+def test_known_usual_price_is_still_not_a_deal_when_unproven_ones_are_allowed(world):
+    world.cfg["alerts"]["alert_without_history"] = True
+    _history(world, price=100)
+    world.scan([_card(100, 400)])
+    assert not world.notifier.sent
+
+
+def test_discount_that_rests_on_other_shops_mrp_needs_history(world):
+    world.cfg["alerts"]["alert_without_history"] = True
+    world.scan([{**_card(100, 110), "offers": [
+        {"shop": s, "url": u, "amounts": [f"₹ {p}", f"₹ {m}"], "delivery": None} for s, u, p, m in (
+            (*BLINKIT, 100, 110), (*ZEPTO, 390, 400),
+            ("bigbasket", "https://www.bigbasket.com/pd/9/farm-basmati-rice-1-kg", 390, 400))]}])
+    assert not world.notifier.sent
+
+
+def test_already_alerted_deal_does_not_use_up_page_checks(world):
+    world.cfg["alerts"]["alert_without_history"] = True
+    world.scan([_card(100, 400)])
+    world.opened.clear()
+    out = world.scan([_card(100, 400)])
+    assert not world.opened and len(world.notifier.sent) == 1 and len(out.confirmed) == 1
+    assert world.db.get_alert_state(f"{KEY}|blinkit|a")["state"] == "active"

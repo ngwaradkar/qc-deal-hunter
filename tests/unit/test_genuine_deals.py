@@ -14,6 +14,7 @@ def _cfg(require=True):
     cfg = copy.deepcopy(config.load_static_config())
     cfg["paused"] = False
     cfg.setdefault("alerts", {})["require_history"] = require
+    cfg["alerts"]["alert_without_history"] = False
     return cfg
 
 
