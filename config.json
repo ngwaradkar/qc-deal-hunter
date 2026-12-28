@@ -112,7 +112,7 @@
   },
   "alerts": {
     "require_history": true,
-    "alert_without_history": true,
+    "alert_without_history": false,
     "send_immediately": true,
     "further_drop_min_percent": 3,
     "cooldown_further_drop_minutes": 60,

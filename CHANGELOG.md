@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-28
+
+- Only proven price drops are alerted again (`alerts.alert_without_history` off), as in the genuine-deals rules of 12 December. All 150 alerts sent overnight had no price history, and most of those products never changed price.
+
 ## 2026-12-27
 
 - Deals are no longer dropped when the product page shows the shop's price but no MRP: the price must still match, the list's MRP is used, and the alert says "not shown on the product page". A different MRP still stops the alert.

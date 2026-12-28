@@ -258,6 +258,11 @@ def test_data_refusals_stop_the_scan():
 
 
 # ------------------------------------------------------------------ settings, browser, rules
+def test_shipped_settings_alert_only_proven_drops():
+    a = config.load_static_config()["alerts"]
+    assert a["require_history"] and not a["alert_without_history"]
+
+
 def test_configured_lists_stay_within_the_load_budget():
     c = config.load_static_config()["catchaprice"]
     assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 80

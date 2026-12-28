@@ -104,7 +104,7 @@ Zepto · ⏱ 8 mins · 📍 <your location>
 📉 Lowest we've seen · ₹16 cheaper than Blinkit
 ```
 
-Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list. With `"alert_without_history": true` (the current setting) items that have no price history yet are alerted too, marked *not confirmed as a real drop*; once there is enough history, only genuine drops are alerted.
+Each alert also says what **our own price history** shows: *not enough history yet*, a *genuine drop* (≥ 25% below the 30-day median of our observations), or *about its usual price*. To alert only on genuine drops, set `"require_history": true` under `alerts` in `config.json`; other items then go to the *promising – awaiting history* list. Both are the current setting: no proof of a drop, no alert. (`"alert_without_history": true` would also alert items that have no price history yet, marked *not confirmed as a real drop*.)
 
 **Coverage on Catch-A-Price:** the fixed lists in `catchaprice.lists`, at most 80 list loads and 25 product pages per location, at least 5 s apart. The site has no usable price history, so only our own history (3 sightings over 12 h) can prove a drop. A shop missing from a page is treated as unknown, not out of stock.
 
