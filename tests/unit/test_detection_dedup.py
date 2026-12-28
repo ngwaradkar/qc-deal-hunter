@@ -200,7 +200,7 @@ def onion(**kw):
 
 def test_no_pack_shown_is_a_single_item_for_non_food(cfg):
     # Gadgets often show no pack at all; that is one item, not an unverifiable pack (V3, H-4).
-    d = detector.evaluate(mouse(pack_raw=None, card_pack_raw=None, mrp=999.0, price=99.0),
+    d = detector.evaluate(mouse(pack_raw=None, card_pack_raw=None, mrp=1999.0, price=99.0),
                           hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
     assert d.status == "confirmed", d.reasons
     assert d.metrics.get("pack") == "not shown (single item)"
@@ -212,25 +212,25 @@ def test_no_pack_shown_still_rejected_for_food(cfg):
 
 
 def test_descriptor_pack_accepted_and_mismatch_rejected(cfg):
-    ok = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1 m", mrp=999.0, price=99.0),
+    ok = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1 m", mrp=1999.0, price=99.0),
                            hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
     assert ok.status == "confirmed", ok.reasons
-    bad = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1.5 m", mrp=999.0, price=99.0),
+    bad = detector.evaluate(mouse(pack_raw="1 m", card_pack_raw="1.5 m", mrp=1999.0, price=99.0),
                             hist_with([500] * 4), [], cfg, ENABLED, NOW, True)
     assert bad.status == "rejected" and any("pack size mismatch" in r for r in bad.reasons)
 
 
-def test_staple_confirmed_at_50(cfg):
-    c = obs(name="Toned Milk", brand="Amul", mrp=32.0, price=16.0, pack_raw="500 ml", card_pack_raw="500 ml",
+def test_staple_confirmed_at_40(cfg):
+    c = obs(name="Toned Milk", brand="Amul", mrp=30.0, price=18.0, pack_raw="500 ml", card_pack_raw="500 ml",
             offer_text="Amul | Toned Milk | 8 min")
-    d = detector.evaluate(c, history.compute([], 16.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
+    d = detector.evaluate(c, history.compute([], 18.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
     assert d.status == "confirmed", d.reasons
     assert d.metrics["deal_type"] == "staple" and d.metrics["tier"] == "good"
 
 
-def test_other_needs_75(cfg):
-    d = detector.evaluate(mouse(mrp=100.0, price=30.0), history.compute([], 30.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
-    assert d.status == "below_threshold" and d.metrics["deal_type"] == "other"
+def test_electronics_need_92(cfg):
+    d = detector.evaluate(mouse(mrp=100.0, price=9.0), history.compute([], 9.0, NOW, 3, 12), [], cfg, ENABLED, NOW, True)
+    assert d.status == "below_threshold" and d.metrics["deal_type"] == "electronics"
 
 
 def test_fresh_without_history_is_promising(cfg):

@@ -159,7 +159,7 @@
     [
       "Bombay Shaving Company Skin Coffee Facewash",
       "face wash",
-      "packaged"
+      "personal_care"
     ],
     [
       "Bagrry's No Added Sugar Muesli with Fruit",
@@ -434,12 +434,12 @@
     [
       "Ant Esports Cherry Storm Keyboard & Gaming Mouse Pad (Orange, White)",
       "keyboard",
-      "other"
+      "electronics"
     ],
     [
       "GOBOULT Mustang Stallion Turbo Orange Functional Rotation Ring Action Bezel",
       "smartwatch",
-      "other"
+      "electronics"
     ],
     [
       "Agaro Grand 2- in 1 Egg Boiler And Poacher,Boil upto 8 Eggs, Poach 4 Eggs, Steamer",
@@ -469,7 +469,7 @@
     [
       "Gizga Essentials Gizga 3-in-1 Laptop Cleaning Kit for Mobile Keyboard Screen Cleaner",
       "keyboard",
-      "other"
+      "electronics"
     ],
     [
       "truTRTL Nutri Insta Mixer Grinder | Smoothie Maker, Masala & Chutney Grinder, 2 Jars",
@@ -489,7 +489,7 @@
     [
       "Portronics Swipe 2 Screen Cleaner & Duster - Blue",
       "keyboard",
-      "other"
+      "electronics"
     ],
     [
       "Ambrane Wireless 2 in 1 Car Vacuum Cleaner & Air Blower",
@@ -534,7 +534,7 @@
     [
       "Boat Lunar Discovery Smart Watch - Active Black",
       "smartwatch",
-      "other"
+      "electronics"
     ],
     [
       "Electric Milk Frother",
@@ -564,7 +564,7 @@
     [
       "Parachute Coconut Hair Oil",
       null,
-      "other"
+      "personal_care"
     ],
     [
       "Snacky Kiwi",
@@ -599,7 +599,7 @@
     [
       "Portronics Wireless Keyboard & Mouse Combo(Black Orange)",
       "keyboard",
-      "other"
+      "electronics"
     ],
     [
       "Oil Control Wipes With Neem Vitamin B3 | 30 Pulls",
@@ -609,12 +609,12 @@
     [
       "Dabur Anmol Gold Pure Coconut Oil",
       "hair oil",
-      "other"
+      "personal_care"
     ],
     [
       "Brillare 100% Natural Rosemary Oil",
       "hair oil",
-      "other"
+      "personal_care"
     ],
     [
       "4700BC Butter Jumbo Popcorn",
@@ -654,7 +654,7 @@
     [
       "Little's Soft Cleansing Baby Wipes - Extra Thick",
       "baby wipes",
-      "packaged"
+      "baby_wipes"
     ],
     [
       "Home One Compostable Garbage Bag Green",

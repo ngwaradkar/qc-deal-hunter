@@ -17,7 +17,7 @@ log = logging.getLogger("notifications.commands")
 COMMANDS = [
     ("start", "Intro and help"), ("deals", "Current confirmed deals"), ("top3", "Top 3 confirmed deals"),
     ("scan", "Run a scan now"), ("status", "Scanner health and last scans"), ("history", "Price history: /history amul ghee"),
-    ("location", "Locations: /location, /location enable|disable <id>"), ("threshold", "Deal levels by product type; /threshold 75 sets electronics & other"),
+    ("location", "Locations: /location, /location enable|disable <id>"), ("threshold", "Deal levels by product type; /threshold 90 sets home & other"),
     ("interval", "Show/set scan interval minutes: /interval 60"), ("platforms", "Show/toggle: /platforms disable zepto"),
     ("feedback", "Your 👍/👎 on alerts and muted products"), ("unmute", "Alert a muted product again: /unmute 1"),
     ("pause", "Pause scheduled scans"), ("resume", "Resume scheduled scans"), ("help", "List commands"),
@@ -245,11 +245,11 @@ class CommandHandler:
     def cmd_threshold(self, args):
         if not args:
             return ("<b>Deal levels</b> (Good, % off MRP)\n" + self._levels()
-                    + "\nSet electronics &amp; other with /threshold 75")
+                    + "\nSet home &amp; other with /threshold 90")
         try:
             v = float(args[0])
         except ValueError:
-            return "Please give a number, e.g. /threshold 75"
+            return "Please give a number, e.g. /threshold 90"
         if not 1 <= v <= 99:
             return "Threshold must be between 1 and 99."
         self.app.db.update_overrides(threshold_percent=v)

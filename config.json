@@ -1,5 +1,5 @@
 {
-  "threshold_percent": 75,
+  "threshold_percent": 90,
   "source": "catchaprice",
   "catchaprice": {
     "max_list_loads": 96,
@@ -378,9 +378,9 @@
     {
       "id": "phone",
       "label": "Mobile phone",
-      "good": 40,
-      "hot": 50,
-      "steal": 60,
+      "good": 92,
+      "hot": 95,
+      "steal": 98,
       "non_food": true,
       "name_only": true,
       "keywords": [
@@ -435,9 +435,9 @@
     {
       "id": "appliance",
       "label": "Home appliance",
-      "good": 65,
-      "hot": 75,
-      "steal": 85,
+      "good": 92,
+      "hot": 95,
+      "steal": 98,
       "non_food": true,
       "name_only": true,
       "keywords": [
@@ -490,15 +490,114 @@
         "drum",
         "cleaning",
         "powder",
-        "oil"
+        "oil",
+        "fries"
+      ]
+    },
+    {
+      "id": "electronics",
+      "label": "Electronics",
+      "good": 92,
+      "hot": 95,
+      "steal": 98,
+      "min_below_usual": 30,
+      "non_food": true,
+      "keywords": [
+        "electronics",
+        "smartwatch",
+        "smart watch",
+        "charger",
+        "usb hub",
+        "wired mouse",
+        "wireless mouse",
+        "gaming mouse",
+        "mouse pad",
+        "keyboard",
+        "bluetooth",
+        "extension board",
+        "smart bulb",
+        "hair straightener"
+      ]
+    },
+    {
+      "id": "baby_wipes",
+      "label": "Baby wipes",
+      "good": 70,
+      "hot": 80,
+      "steal": 90,
+      "non_food": true,
+      "keywords": [
+        "baby wipes",
+        "baby wipe",
+        "wipes"
+      ],
+      "exclude": [
+        "makeup",
+        "kitchen",
+        "floor",
+        "surface",
+        "toilet",
+        "cleaning",
+        "disinfectant",
+        "oil control",
+        "face",
+        "facial"
+      ]
+    },
+    {
+      "id": "personal_care",
+      "label": "Personal care",
+      "good": 40,
+      "hot": 55,
+      "steal": 70,
+      "non_food": true,
+      "keywords": [
+        "serum",
+        "serums",
+        "sunscreen",
+        "moisturiser",
+        "moisturizer",
+        "face cream",
+        "night cream",
+        "day cream",
+        "face mask",
+        "sheet mask",
+        "toner",
+        "cleanser",
+        "lip balm",
+        "body lotion",
+        "body butter",
+        "hair oil",
+        "hair mask",
+        "hair colour",
+        "hair color",
+        "shaving",
+        "razor",
+        "deodorant",
+        "talc",
+        "talcum",
+        "sanitary pads",
+        "mouthwash",
+        "facewash",
+        "face wash",
+        "scrub"
+      ],
+      "exclude": [
+        "hair dryer",
+        "electric",
+        "scrubber",
+        "scrub pad",
+        "steel scrub",
+        "trimmer",
+        "straightener"
       ]
     },
     {
       "id": "staple",
       "label": "Daily staple",
-      "good": 50,
-      "hot": 60,
-      "steal": 70,
+      "good": 40,
+      "hot": 50,
+      "steal": 65,
       "keywords": [
         "milk",
         "curd",
@@ -537,7 +636,9 @@
         "poha",
         "oats",
         "watana",
-        "vatana"
+        "vatana",
+        "suji",
+        "dalia"
       ],
       "exclude": [
         "cosmetics",
@@ -663,9 +764,9 @@
     {
       "id": "packaged",
       "label": "Packaged & household",
-      "good": 65,
-      "hot": 75,
-      "steal": 85,
+      "good": 40,
+      "hot": 55,
+      "steal": 70,
       "keywords": [
         "cake",
         "cakes",
@@ -789,16 +890,19 @@
         "wafer",
         "wafers",
         "protein bar",
-        "protein bars"
+        "protein bars",
+        "atta, rice, dal",
+        "green tea",
+        "olive oil"
       ],
       "exclude": []
     },
     {
       "id": "fresh",
       "label": "Fresh produce",
-      "good": 65,
-      "hot": 75,
-      "steal": 85,
+      "good": 40,
+      "hot": 55,
+      "steal": 70,
       "min_below_usual": 30,
       "keywords": [
         "vegetable",
@@ -965,9 +1069,9 @@
     },
     {
       "id": "other",
-      "label": "Electronics & other",
-      "hot": 85,
-      "steal": 90,
+      "label": "Home & other",
+      "hot": 93,
+      "steal": 96,
       "min_below_usual": 30
     }
   ],
@@ -1072,6 +1176,9 @@
     "dinner set",
     "earpods",
     "adaptor",
-    "serum"
+    "serum",
+    "perfume",
+    "ear plug",
+    "item finder"
   ]
 }

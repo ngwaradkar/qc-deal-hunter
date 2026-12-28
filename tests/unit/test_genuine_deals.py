@@ -21,9 +21,11 @@ def _cfg(require=True):
 def test_required_drop_per_type():
     on, off = _cfg(True), _cfg(False)
     assert {t.id: required_drop(t, on) for t in load_types(on)} == {
-        "phone": 25, "appliance": 25, "power_bank": 25, "accessory": 25, "audio": 30, "staple": 25, "packaged": 25, "fresh": 30, "other": 30}
+        "phone": 25, "appliance": 25, "power_bank": 25, "accessory": 25, "audio": 30, "staple": 25, "packaged": 25, "fresh": 30, "other": 30,
+        "electronics": 30, "baby_wipes": 25, "personal_care": 25}
     assert {t.id: required_drop(t, off) for t in load_types(off)} == {
-        "phone": None, "appliance": None, "power_bank": None, "accessory": None, "audio": 30, "staple": None, "packaged": None, "fresh": 30, "other": 30}
+        "phone": None, "appliance": None, "power_bank": None, "accessory": None, "audio": 30, "staple": None, "packaged": None, "fresh": 30, "other": 30,
+        "electronics": 30, "baby_wipes": None, "personal_care": None}
 
 
 def _staple(price=40.0, site=None):
@@ -123,7 +125,7 @@ def test_other_shops_do_not_prove_a_deal_unless_the_product_is_surely_the_same()
 
 
 def test_other_shops_do_not_lower_the_discount_level_or_judge_fresh_produce():
-    assert _versus([_shop(988.0)], c=_serum(price=500.0)).status == "below_threshold"
+    assert _versus([_shop(988.0)], c=_serum(price=760.0)).status == "below_threshold"
     tomato = {**_staple(20.0), "name": "Tomato", "brand": None, "mrp": 100.0, "category": "vegetables"}
     assert _versus([_shop(80.0, 100.0, name="Tomato")], c=tomato).status == "promising"
 

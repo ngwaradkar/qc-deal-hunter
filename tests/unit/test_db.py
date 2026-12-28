@@ -154,9 +154,9 @@ def test_cold_skip_uses_lowest_level(tmp_path):
 
 def test_listing_candidate_levels(tmp_path):
     sc = _scanner(Database(tmp_path / "t.sqlite3"))
-    assert sc._good_level("Toned Milk", "Amul", "Dairy") == 50
-    assert sc._good_level("Wireless Mouse", None, "mouse") == 75
-    assert sc._good_level("Amaranth Red", None, "Leafy Vegetables") == 65
+    assert sc._good_level("Toned Milk", "Amul", "Dairy") == 40
+    assert sc._good_level("Wireless Mouse", None, "mouse") == 92
+    assert sc._good_level("Amaranth Red", None, "Leafy Vegetables") == 40
 
 
 class _App:
@@ -173,8 +173,8 @@ def test_threshold_command_moves_other_only(tmp_path):
     h = CommandHandler(_App(Database(tmp_path / "t.sqlite3")))
     assert "80" in h.cmd_threshold(["80"])
     shown = h.cmd_threshold([])
-    assert "Daily staple: 50%" in shown and "Electronics &amp; other: 80%" in shown
-    assert "Fresh produce: 65%" in shown and "Packaged &amp; household: 65%" in shown
+    assert "Daily staple: 40%" in shown and "Home &amp; other: 80%" in shown
+    assert "Fresh produce: 40%" in shown and "Packaged &amp; household: 40%" in shown
 
 
 def test_pending_listings_best_margin_first(tmp_path):
@@ -182,11 +182,11 @@ def test_pending_listings_best_margin_first(tmp_path):
     cat = {"name": "mouse", "source": "config", "path": "/x"}
     sc.scan_id = sc.db.start_scan(sc.loc["id"], "test")
     row = {"platform": "zepto", "in_stock": True}
-    pending = [(cat, {**row, "listing_key": "m", "name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 22.0}),
+    pending = [(cat, {**row, "listing_key": "m", "name": "Wireless Mouse", "brand": None, "mrp": 100.0, "price": 5.0}),
                (cat, {**row, "listing_key": "t", "name": "Toned Milk", "brand": "Amul", "mrp": 32.0, "price": 12.0}),
-               (cat, {**row, "listing_key": "c", "name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 6.0})]
+               (cat, {**row, "listing_key": "c", "name": "Lay's Chips", "brand": None, "mrp": 20.0, "price": 10.0})]
     queue = sc._plan(pending)
-    # milk +12.5 over its 50% level, chips +5 over 65%, mouse +3 over 75%: no-history
+    # milk +22.5 over its 40% level, chips +10 over 40%, mouse +3 over 92%: no-history
     # listings are ordered with the rest (the product page's price table can prove a drop)
     assert [r["name"] for _, r in queue] == ["Toned Milk", "Lay's Chips", "Wireless Mouse"]
     assert sc.cov["candidates"] == 3

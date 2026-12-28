@@ -89,7 +89,7 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
     if not c.get("name_verified"):
         reasons.append("product name not verified")
     pack = parse_pack(c.get("pack_raw"))
-    if pack is None and t.id == "other" and not c.get("pack_raw") and not c.get("card_pack_raw"):
+    if pack is None and t.id in ("other", "electronics") and not c.get("pack_raw") and not c.get("card_pack_raw"):
         # Gadgets and household items often show no pack at all: that is one item.
         d.metrics["pack"] = "not shown (single item)"
     elif pack is None:

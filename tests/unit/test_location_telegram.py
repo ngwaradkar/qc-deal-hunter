@@ -214,7 +214,7 @@ def test_alert_is_short():
     text, buttons, photo = deal_message(c, d, h, peers, LOC, "new deal")
     lines = text.splitlines()
     assert len(lines) <= 5
-    assert "GOOD DEAL" in lines[1] and "50% off" in lines[1] and "score" in lines[1]
+    assert "HOT DEAL" in lines[1] and "50% off" in lines[1] and "score" in lines[1]
     assert lines[0] == "<b>Amul Taaza Toned Milk</b> · 500 ml"
     assert "₹16" in lines[2] and "MRP ₹32" in lines[2]
     assert "Zepto" in lines[3] and "8 mins" in lines[3] and "Sample Tower" in lines[3]

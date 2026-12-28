@@ -74,10 +74,14 @@ Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "
 
 | Product type | 🔥 Good | 🔥🔥 Hot | 🔥🔥🔥 Steal |
 |---|---|---|---|
-| Daily staples: milk, curd, paneer, butter, ghee, cooking oil, atta, rice, dal, sugar, salt, tea, coffee, eggs, bread… | 50% | 60% | 70% |
-| Packaged food & household: snacks, biscuits, chocolate, spices, dry fruits, detergent, soap… | 65% | 75% | 85% |
-| Fresh fruit & vegetables | 65% | 75% | 85% |
-| Electronics & everything else | 75% (`/threshold`) | 85% | 90% |
+| Daily staples: milk, curd, paneer, butter, ghee, cooking oil, atta, rice, dal, sugar, salt, tea, coffee, eggs, bread… | 40% | 50% | 65% |
+| Packaged food & household: snacks, biscuits, chocolate, spices, dry fruits, detergent, soap… | 40% | 55% | 70% |
+| Personal care: serum, face wash, lotion, hair oil, deodorant… | 40% | 55% | 70% |
+| Fresh fruit & vegetables | 40% | 55% | 70% |
+| Baby wipes | 70% | 80% | 90% |
+| Electronics, including phones and home appliances | 92% | 95% | 98% |
+| Cables, covers, screen guards, headphones, power banks | 95% | 97% | 99% |
+| Home & everything else: bedsheets, toys, wallets, perfume… | 90% (`/threshold`) | 93% | 96% |
 
 Fresh produce and electronics/everything else must **also** be at least 30% below the usual price in our own history: some apps show unrealistic "MRPs" on loose produce, and gadgets such as smartwatches, earbuds and cables are permanently sold at "90% off" an inflated MRP. Until there is enough history such items wait on the *promising* list instead of alerting. Gadgets, appliances and kitchen tools (one shared word list, `non_food_words` in `config.json`: air fryers, rice cookers, choppers, earbuds…) never count as food, whatever food word their name contains.
 

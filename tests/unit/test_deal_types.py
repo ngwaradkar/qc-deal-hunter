@@ -58,7 +58,7 @@ def test_classify_fresh_packaged_other(cfg):
     assert kind(cfg, "Coriander Leaves") == "fresh"
     assert kind(cfg, "Lay's Classic Salted Potato Chips") == "packaged"
     assert kind(cfg, "Cadbury Dairy Milk Chocolate") == "packaged"
-    assert kind(cfg, "Leopard Wireless Mouse") == "other"
+    assert kind(cfg, "Leopard Wireless Mouse") == "electronics"
 
 
 def test_classify_uses_context_when_name_silent(cfg):
@@ -71,25 +71,41 @@ def test_other_good_follows_threshold(cfg):
     cfg["threshold_percent"] = 80
     types = load_types(cfg)
     assert types[-1].id == "other" and types[-1].good == 80
-    assert by_id(cfg, "staple").good == 50
-    assert min_good(types) == by_id(cfg, "phone").good == 40
+    assert min_good(types) == by_id(cfg, "staple").good == 40
+
+
+def test_levels_the_user_set(cfg):      # 2026-12-28; change them only on the user's request
+    assert {t.id: t.good for t in load_types(cfg)} == {
+        "staple": 40, "packaged": 40, "fresh": 40, "personal_care": 40, "baby_wipes": 70, "electronics": 92,
+        "phone": 92, "appliance": 92, "accessory": 95, "audio": 95, "power_bank": 95, "other": 90}
+
+
+@pytest.mark.parametrize("name,context,exp", [
+    ("Neutrogena Hydro Boost Serum 30 ml", "face serum", "personal_care"),
+    ("Mamaearth Baby Wipes 72 pulls", "baby wipes", "baby_wipes"), ("Makeup Remover Wipes", None, "packaged"),
+    ("Organic Tattva Suji", "atta, rice, dal", "staple"), ("Daawat Basmati Rice Jar", "atta, rice, dal", "packaged"),
+    ("McCain Air Fryer French Fries", "noodles, frozen, instant", "packaged"),
+    ("Portronics Toad 103", "mouse (electronics)", "electronics"), ("Bella Vita Honey Oud Perfume", "perfume", "other"),
+    ("Lifelong Yoga Mat", "yoga mats", "other"), ("Decent Home Cotton Bedsheet", "bedsheets", "other")])
+def test_each_group_gets_its_own_level(cfg, name, context, exp):
+    assert kind(cfg, name, context) == exp
 
 
 def test_tier_boundaries(cfg):
     s = by_id(cfg, "staple")
-    assert tier(49.9, s) is None
-    assert tier(50, s) == "good"
-    assert tier(60, s) == "hot"
-    assert tier(70, s) == "steal"
+    assert tier(39.9, s) is None
+    assert tier(40, s) == "good"
+    assert tier(50, s) == "hot"
+    assert tier(65, s) == "steal"
     assert tier(None, s) is None
 
 
 def test_score(cfg):
     s, o = by_id(cfg, "staple"), by_id(cfg, "other")
-    assert deal_score(50, s, None, None) == 40.0
-    assert deal_score(52, s, 46.7, 42.9) == round(40 + 35 * 2 / 50 + 15 * 46.7 / 50 + 10 * 42.9 / 50, 1) == 64.0
+    assert deal_score(40, s, None, None) == 40.0
+    assert deal_score(52, s, 46.7, 42.9) == round(40 + 35 * 12 / 60 + 15 * 46.7 / 50 + 10 * 42.9 / 50, 1) == 69.6
     assert deal_score(100, o, 80, 80) == 100.0
-    assert deal_score(80, o, -20, -5) == round(40 + 35 * 5 / 25, 1)
+    assert deal_score(95, o, -20, -5) == round(40 + 35 * 5 / 10, 1)
 
 
 @pytest.mark.parametrize("name", [
@@ -158,13 +174,13 @@ def test_cake_is_packaged_not_fruit(cfg):
     ("Samsung galaxy s25 fe 5g white 128 gb", "samsung phones (electronics)", "phone"),
     ("Homebasic steam iron (1000 w, blue)", "irons (electronics)", "appliance"),
     ("Lifelong air fryer llhf25 1 year warranty 1 pc", "air fryers (electronics)", "appliance"),
-    ("Tekcool air fryer liner", "air fryers (electronics)", "other"),
-    ("Samsung Galaxy S25 Silicone Case", "samsung phones (electronics)", "other"),
+    ("Tekcool air fryer liner", "air fryers (electronics)", "electronics"),
+    ("Samsung Galaxy S25 Silicone Case", "samsung phones (electronics)", "electronics"),
     ("Tempered Glass for Redmi Note 13", "redmi phones (electronics)", "accessory"),
     ("Redmi Buds 5 TWS Earbuds", "redmi phones (electronics)", "audio"),
-    ("Universal Mobile Phone Holder", "phone accessories (electronics)", "other"),
+    ("Universal Mobile Phone Holder", "phone accessories (electronics)", "electronics"),
     ("Tide power gel liquid detergent for front load washing machine", "detergent, floor cleaner", "packaged"),
-    ("IceDot Mag Air Magnetic Mobile Phone Cooler", "phone accessories (electronics)", "other"),
+    ("IceDot Mag Air Magnetic Mobile Phone Cooler", "phone accessories (electronics)", "electronics"),
     ("SUGAR Cosmetics La La Love Lipstick", "x", "other"),
     ("Galaxy Smooth Milk Chocolate Bar", "chocolate, sweets", "packaged"),
 ])
