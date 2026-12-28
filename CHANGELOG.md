@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+- Telegram deal alerts start with the product name; the deal rating and discount follow on the second line.
 - Groceries first: grocery lists are read, checked and alerted before gadgets, and twice as deep (4 screens each instead of 2). Other lists are read 1 screen deep; none is removed. At most 96 list loads per location (was 80); far fewer product pages are opened now that a deal needs proof.
 - A price far below every other shop's price for the same product now also proves a deal (`alerts.cheaper_than_other_shops_proves`): 25% below the cheapest other shop, 30% for "other" items. Another shop counts only with the same MRP (within 10%) and the same variant words (Plus, Pro, Max…). Not used for fresh produce or headphones. Discount levels are unchanged. On the stored scans it finds 5 deals.
 - Only proven price drops are alerted again (`alerts.alert_without_history` off), as in the genuine-deals rules of 12 December. All 150 alerts sent overnight had no price history, and most of those products never changed price.

@@ -49,8 +49,9 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
     if len(name) > MAX_NAME:
         name = name[:MAX_NAME - 1].rstrip() + "…"
     pack = parse_pack(c.get("pack_raw"))
-    lines = [f"<b>{head} · {d.discount_pct:.0f}% off · score {score:.0f}</b>",
-             f"<b>{esc(name)}</b> · {esc(c.get('pack_raw'))}" + (" (variable weight)" if pack and pack.approx else "")]
+    # The product name comes first: a phone's notification preview shows only the start.
+    lines = [f"<b>{esc(name)}</b> · {esc(c.get('pack_raw'))}" + (" (variable weight)" if pack and pack.approx else ""),
+             f"<b>{head} · {d.discount_pct:.0f}% off · score {score:.0f}</b>"]
     hs = d.metrics.get("history_status")
     mrp, note = d.metrics.get("mrp_used", c.get("mrp")), d.metrics.get("mrp_note")
     if note == "missing":

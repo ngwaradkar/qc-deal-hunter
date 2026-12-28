@@ -132,5 +132,7 @@ def test_alert_says_it_is_cheaper_than_other_shops():
     from notifications.formatting import deal_message
     peers = [_shop(988.0)]
     text, _, _ = deal_message(_serum(), _versus(peers), _hist(), peers, {"label": "A"}, "new deal")
+    first, second = text.splitlines()[:2]
+    assert first == "<b>Neutrogena Hydro Boost Serum 30 ml</b> · 30 ml" and "80% off" in second
     assert "75% below the cheapest other shop" in text and "₹738 cheaper than Blinkit" in text
     assert "not confirmed" not in text

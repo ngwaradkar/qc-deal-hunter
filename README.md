@@ -97,8 +97,8 @@ A listing is alerted as soon as all of these hold:
 **The alert** is a product photo with five short lines:
 
 ```
-🔥🔥 HOT DEAL · 62% off · score 74
 Amul Taaza Toned Milk · 500 ml
+🔥🔥 HOT DEAL · 62% off · score 74
 ₹12  (MRP ₹32) · usual ₹30
 Zepto · ⏱ 8 mins · 📍 <your location>
 📉 Lowest we've seen · ₹16 cheaper than Blinkit

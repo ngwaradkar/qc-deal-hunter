@@ -214,8 +214,8 @@ def test_alert_is_short():
     text, buttons, photo = deal_message(c, d, h, peers, LOC, "new deal")
     lines = text.splitlines()
     assert len(lines) <= 5
-    assert "GOOD DEAL" in lines[0] and "50% off" in lines[0] and "score" in lines[0]
-    assert "<b>Amul Taaza Toned Milk</b> · 500 ml" in lines[1]
+    assert "GOOD DEAL" in lines[1] and "50% off" in lines[1] and "score" in lines[1]
+    assert lines[0] == "<b>Amul Taaza Toned Milk</b> · 500 ml"
     assert "₹16" in lines[2] and "MRP ₹32" in lines[2]
     assert "Zepto" in lines[3] and "8 mins" in lines[3] and "Sample Tower" in lines[3]
     assert "₹12 cheaper than Blinkit" in text
@@ -244,7 +244,7 @@ def test_alert_variable_weight_and_realert_heading():
     c, d, h, p = _milk(name="Malai Paneer", mrp=100.0, price=40.0, pack="190-210g")
     text = deal_message(c, d, h, p, LOC, "back in stock")[0]
     assert "190-210g (variable weight)" in text
-    assert text.splitlines()[0].startswith("<b>🔁 BACK IN STOCK · 🔥🔥")
+    assert text.splitlines()[1].startswith("<b>🔁 BACK IN STOCK · 🔥🔥")
 
 
 def test_send_rich_reports_photo_or_text(monkeypatch):
