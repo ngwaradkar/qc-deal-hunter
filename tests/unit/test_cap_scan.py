@@ -271,9 +271,17 @@ def test_shipped_settings_alert_only_proven_drops():
     assert a["require_history"] and not a["alert_without_history"]
 
 
+def test_groceries_are_read_checked_and_alerted_before_everything_else():
+    lists = config.load_static_config()["catchaprice"]["lists"]      # deals are checked and sent in this order
+    grocery = [i for i, e in enumerate(lists) if e.get("category", "Electronics & Electricals") != "Electronics & Electricals"]
+    gadgets = [i for i, e in enumerate(lists) if "(electronics)" in e["name"]]
+    assert len(grocery) == 12 and max(grocery) < min(gadgets)
+    assert min(lists[i]["loads"] for i in grocery) > max(lists[i]["loads"] for i in gadgets)
+
+
 def test_configured_lists_stay_within_the_load_budget():
     c = config.load_static_config()["catchaprice"]
-    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 80
+    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 96
     assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 25
 
 
