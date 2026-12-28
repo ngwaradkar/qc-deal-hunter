@@ -76,12 +76,13 @@ def test_other_good_follows_threshold(cfg):
 
 def test_levels_the_user_set(cfg):      # 2026-12-28; change them only on the user's request
     assert {t.id: t.good for t in load_types(cfg)} == {
-        "staple": 40, "packaged": 40, "fresh": 40, "personal_care": 40, "baby_wipes": 70, "electronics": 92,
+        "staple": 40, "packaged": 40, "fresh": 40, "personal_care": 40, "shampoo": 80, "baby_wipes": 70, "electronics": 92,
         "phone": 92, "appliance": 92, "accessory": 95, "audio": 95, "power_bank": 95, "other": 90}
 
 
 @pytest.mark.parametrize("name,context,exp", [
     ("Neutrogena Hydro Boost Serum 30 ml", "face serum", "personal_care"),
+    ("Head & Shoulders Anti Dandruff Shampoo", "soap, shampoo", "shampoo"), ("Dove Bar", "soap, shampoo", "packaged"),
     ("Mamaearth Baby Wipes 72 pulls", "baby wipes", "baby_wipes"), ("Makeup Remover Wipes", None, "packaged"),
     ("Organic Tattva Suji", "atta, rice, dal", "staple"), ("Daawat Basmati Rice Jar", "atta, rice, dal", "packaged"),
     ("McCain Air Fryer French Fries", "noodles, frozen, instant", "packaged"),

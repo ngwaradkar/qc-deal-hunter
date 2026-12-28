@@ -545,6 +545,19 @@
       ]
     },
     {
+      "id": "shampoo",
+      "label": "Shampoo",
+      "good": 80,
+      "hot": 87,
+      "steal": 93,
+      "non_food": true,
+      "name_only": true,
+      "keywords": [
+        "shampoo",
+        "shampoos"
+      ]
+    },
+    {
       "id": "personal_care",
       "label": "Personal care",
       "good": 40,

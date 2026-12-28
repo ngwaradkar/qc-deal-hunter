@@ -79,6 +79,7 @@ Discount is always computed here: **(MRP − price) / MRP × 100**. The site's "
 | Personal care: serum, face wash, lotion, hair oil, deodorant… | 40% | 55% | 70% |
 | Fresh fruit & vegetables | 40% | 55% | 70% |
 | Baby wipes | 70% | 80% | 90% |
+| Shampoo | 80% | 87% | 93% |
 | Electronics, including phones and home appliances | 92% | 95% | 98% |
 | Cables, covers, screen guards, headphones, power banks | 95% | 97% | 99% |
 | Home & everything else: bedsheets, toys, wallets, perfume… | 90% (`/threshold`) | 93% | 96% |
