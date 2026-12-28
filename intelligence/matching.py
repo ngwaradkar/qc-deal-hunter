@@ -22,7 +22,8 @@ VARIANT_WORDS = {
     "orange", "elaichi", "kesar", "spicy", "tangy", "tomato", "cheese", "onion", "garlic", "mint", "pudina",
     "rose", "jasmine", "lavender", "sandal", "sandalwood", "neem", "aloe", "honey", "almond", "coconut", "cow",
     "buffalo", "a2", "organic", "brown", "white", "black", "green", "red", "yellow", "small", "medium", "large",
-    "xl", "xxl", "newborn",
+    "xl", "xxl", "newborn", "plus", "super", "pro", "max", "mini", "ultra", "neo", "prime", "advanced", "deluxe",
+    "jumbo", "refill",
 }
 
 
@@ -57,6 +58,11 @@ def name_similarity(a: str, b: str) -> float:
     return inter / min(len(ta), len(tb)) * 0.5 + inter / len(ta | tb) * 0.5
 
 
+def variant_difference(a: str | None, b: str | None) -> list[str]:
+    """Variant words only one of the two names has (Speedmix Plus / Speedmix Super)."""
+    return sorted((tokens(a) ^ tokens(b)) & VARIANT_WORDS)
+
+
 @dataclass
 class MatchResult:
     same: bool
@@ -77,10 +83,9 @@ def match(a_brand: str | None, a_name: str, a_pack: str | None, b_brand: str | N
     if a_brand and b_brand and norm_text(a_brand) != norm_text(b_brand) \
             and not (norm_text(a_brand) in norm_text(fb) or norm_text(b_brand) in norm_text(fa)):
         reasons.append(f"brand mismatch ({a_brand!r} vs {b_brand!r})")
-    va = tokens(fa) & VARIANT_WORDS
-    vb = tokens(fb) & VARIANT_WORDS
-    if va != vb:
-        reasons.append(f"variant mismatch ({sorted(va ^ vb)})")
+    variant = variant_difference(fa, fb)
+    if variant:
+        reasons.append(f"variant mismatch ({variant})")
     if sim < min_similarity:
         reasons.append(f"name similarity {sim:.2f} < {min_similarity}")
     return MatchResult(same=not reasons, similarity=round(sim, 3), pack_match=pack_ok, reasons=reasons)

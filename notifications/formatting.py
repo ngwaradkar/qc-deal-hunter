@@ -72,6 +72,10 @@ def deal_message(c: dict, d, h, peers: list[dict], loc: dict, reason: str) -> tu
         hist = f"📉 {d.metrics.get('drop_vs_usual_pct', 0):.0f}% below usual"
     elif hs == "site_drop":
         hist = f"📉 {d.metrics.get('drop_vs_usual_pct', 0):.0f}% below its 7-day high (QuickCompare history)"
+    elif hs == "cheaper_elsewhere":
+        hist = f"🏷 {d.metrics['below_other_shops_pct']:.0f}% below the cheapest other shop"
+        if h.usual and d.metrics.get("history", {}).get("sufficient"):
+            hist += f" · usual here {rs(h.usual)}"
     elif hs == "usual_price":
         hist = "📊 About its usual price"
     else:

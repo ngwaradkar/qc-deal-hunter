@@ -124,6 +124,14 @@ def test_without_history_nothing_is_opened_or_alerted(world):
     assert world.db.latest_observation("a", "blinkit", KEY)["url"] is None      # no made-up product link
 
 
+def test_far_cheaper_than_another_shop_is_checked_and_alerted_without_history(world):
+    card = _card(100, 400)
+    card["offers"] += _card(350, 400, ZEPTO)["offers"]
+    world.scan([card])
+    (c, d, _), = world.notifier.sent
+    assert c["platform"] == "blinkit" and d.metrics["history_status"] == "cheaper_elsewhere" and world.opened == [KEY]
+
+
 def test_usual_price_is_not_a_deal(world):
     _history(world, price=100)
     out = world.scan([_card(100, 400)])

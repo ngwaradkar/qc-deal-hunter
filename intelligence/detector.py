@@ -2,7 +2,9 @@
 verification check passes, and, for types with a required drop (see
 `deal_types.required_drop`), the price is far enough below its normal price:
 our 30-day history when sufficient, else QuickCompare's 7-day price table.
-Without either, such a deal is *promising* (listed, not alerted), unless
+With `alerts.cheaper_than_other_shops_proves`, being that far below every other
+shop's price for the same product proves a deal too (`cheaper_elsewhere_pct`).
+Without any of these, such a deal is *promising* (listed, not alerted), unless
 `alerts.alert_without_history` lets it through, marked as unproven, on its own
 app's MRP (not one taken from other apps)."""
 from __future__ import annotations
@@ -15,11 +17,25 @@ from sites import site_of
 
 from .deal_types import classify, deal_score, load_types, required_drop, tier
 from .history import HistoryStats
+from .matching import variant_difference
 from .units import best_before, mrp_discount, packs_equal, parse_pack, reference_mrp
 
 COUPON_WORDS = ("coupon", "promo code", "use code", "with code", "cart value", "on cart", "min order", "minimum order",
                 "add items worth", "bank offer", "cashback", "on orders above", "membership", "pass price", "with pass",
                 "first order", "new user")
+
+
+def cheaper_elsewhere_pct(c: dict, peers: list[dict]) -> float | None:
+    """How far the price is below the cheapest other shop, in percent; None without a shop that
+    surely sells the same product: same MRP (a shop that shows none sells at MRP) within 10%, and
+    the same variant words. A cheaper shop lowers the result even when it is not such a match."""
+    others = [p for p in peers if p.get("price") and p.get("in_stock") and p.get("platform") != c.get("platform")]
+    sure = [p for p in others if not variant_difference(p.get("name"), c.get("name"))
+            and max(p.get("mrp") or p["price"], c["mrp"]) <= 1.1 * min(p.get("mrp") or p["price"], c["mrp"])]
+    if not sure:
+        return None
+    best = min(p["price"] for p in others)
+    return round((best - c["price"]) / best * 100, 2)
 
 
 @dataclass
@@ -122,6 +138,10 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
 
     need = float(cfg["history"]["genuine_drop_min_percent"])
     need_drop = required_drop(t, cfg)   # None: the MRP discount alone qualifies
+    elsewhere = None
+    if cfg.get("alerts", {}).get("cheaper_than_other_shops_proves") and need_drop is not None \
+            and not t.own_history_only and t.id != "fresh" and not mrp_note:   # produce: quality and MRPs vary by shop
+        elsewhere = cheaper_elsewhere_pct(c, peers)
     site = c.get("site_history") or {}
     if not hist.sufficient and need_drop is not None and not t.own_history_only and (site.get("max") or 0) > c["price"]:
         # Our own history is too short: QuickCompare's Price History for this app on the
@@ -164,6 +184,11 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
             d.metrics["history_status"] = "usual_price"
             d.status = "confirmed"
             d.reasons = [f"verified {disc:.1f}% below MRP; about its usual price ₹{hist.usual:g} in our history"]
+    if d.status in ("promising", "rejected") and elsewhere is not None and elsewhere >= need_drop:
+        d.metrics["history_status"] = "cheaper_elsewhere"
+        d.metrics["below_other_shops_pct"] = elsewhere
+        d.status = "confirmed"
+        d.reasons = [f"{elsewhere:.1f}% below the cheapest other shop for the same product; {hist.note}"]
     d.metrics["tier"] = tier(disc, t)
     d.score = d.metrics["score"] = deal_score(disc, t, d.metrics.get("drop_vs_usual_pct"),
                                               d.metrics.get("cross_platform_advantage_pct"))

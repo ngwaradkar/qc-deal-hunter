@@ -86,3 +86,51 @@ def test_product_page_price_table_is_read_for_every_type_needing_a_drop(tmp_path
     assert on._needs_drop_evidence("Lay's Classic Chips", "chips")
     assert not off._needs_drop_evidence("bb Royal Singara Flour", "Atta")
     assert off._needs_drop_evidence("Wireless Mouse", "mouse")      # electronics always need a drop
+
+
+# ------------------------------------------------------------------ far cheaper than other shops
+def _serum(price=250.0, mrp=1250.0, name="Hydro Boost Serum 30 ml"):
+    return {**_staple(price), "name": name, "brand": "Neutrogena", "mrp": mrp, "category": "face serum",
+            "pack_raw": "30 ml", "card_pack_raw": None}
+
+
+def _shop(price, mrp=1250.0, platform="blinkit", name="Hydro Boost Serum 30 ml"):
+    return {"platform": platform, "name": name, "price": price, "mrp": mrp, "in_stock": True}
+
+
+def _versus(peers, c=None, h=None, on=True):
+    cfg = _cfg()
+    cfg["alerts"]["cheaper_than_other_shops_proves"] = on
+    return detector.evaluate(c or _serum(), h or _hist(), peers, cfg, config.enabled_platforms(cfg) | {"bigbasket"},
+                             datetime.now(timezone.utc), True)
+
+
+def test_far_cheaper_than_every_other_shop_is_proof():
+    d = _versus([_shop(988.0), _shop(1250.0, None, "zepto")])      # no MRP shown: sold at MRP
+    assert d.status == "confirmed" and d.metrics["history_status"] == "cheaper_elsewhere"
+    assert d.metrics["below_other_shops_pct"] == 74.7
+    # also when this shop always sells it that cheap
+    assert _versus([_shop(988.0)], h=_hist(usual=250.0, price=250.0)).status == "confirmed"
+    assert _versus([_shop(988.0)], on=False).status == "promising"
+
+
+def test_other_shops_do_not_prove_a_deal_unless_the_product_is_surely_the_same():
+    assert _versus([]).status == "promising"
+    assert _versus([_shop(988.0, 1999.0)]).status == "promising"                                  # another MRP
+    assert _versus([_shop(988.0, name="Hydro Boost Plus Serum 30 ml")]).status == "promising"     # another variant
+    assert _versus([_shop(300.0)]).status == "promising"                                          # not far enough
+    assert _versus([_shop(988.0), _shop(260.0, 1999.0, "zepto")]).status == "promising"           # a shop is as cheap
+
+
+def test_other_shops_do_not_lower_the_discount_level_or_judge_fresh_produce():
+    assert _versus([_shop(988.0)], c=_serum(price=500.0)).status == "below_threshold"
+    tomato = {**_staple(20.0), "name": "Tomato", "brand": None, "mrp": 100.0, "category": "vegetables"}
+    assert _versus([_shop(80.0, 100.0, name="Tomato")], c=tomato).status == "promising"
+
+
+def test_alert_says_it_is_cheaper_than_other_shops():
+    from notifications.formatting import deal_message
+    peers = [_shop(988.0)]
+    text, _, _ = deal_message(_serum(), _versus(peers), _hist(), peers, {"label": "A"}, "new deal")
+    assert "75% below the cheapest other shop" in text and "₹738 cheaper than Blinkit" in text
+    assert "not confirmed" not in text

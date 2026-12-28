@@ -113,6 +113,7 @@
   "alerts": {
     "require_history": true,
     "alert_without_history": false,
+    "cheaper_than_other_shops_proves": true,
     "send_immediately": true,
     "further_drop_min_percent": 3,
     "cooldown_further_drop_minutes": 60,
