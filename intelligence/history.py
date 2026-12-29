@@ -31,6 +31,14 @@ class HistoryStats:
         return d
 
 
+def same_mrp(prior: list[dict], mrp: float | None) -> list[dict]:
+    """Earlier observations whose MRP is within 10% of today's. A shop can put another pack, or a
+    corrected MRP, on the same product number: its old prices are then not this offer's usual price."""
+    if not mrp:
+        return prior
+    return [p for p in prior if not p.get("mrp") or max(p["mrp"], mrp) <= 1.1 * min(p["mrp"], mrp)]
+
+
 def compute(prior: list[dict], current_price: float | None, now: datetime, min_obs: int,
             min_span_hours: float) -> HistoryStats:
     """`prior` = earlier observations (dicts with price, observed_at ISO), oldest

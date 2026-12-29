@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29
+
+- Far more everyday products are followed: 141 lists instead of 60, with the same page budget (96 loads per location). New are searches for common vegetables and fruits, dairy, dals, flours, oils and household goods, and 16 sub-sections (curd, spices, dry fruits, chips…). The 12 main sections are read in every scan (2 screens instead of 4); all other lists take turns (`"turns": true`), longest unread first, each at least every second scan. In a test of 66 of these searches, 93 of the 102 offers at the deal levels had never been seen by the old lists.
+- Old prices count as proof only when they were seen with about the same MRP (within 10%; loose produce excepted). A shop had put a ₹249 perfume on the product number of a ₹799 one, which looked like a 70% price drop.
+- A deal is no longer counted as ended, and later announced as "back", when its list was simply not read in a scan.
+- Towels, buckets, scales and similar found by a vegetable search ("Capsicum" is also a household brand) are no longer judged as vegetables.
+
 ## 2026-12-28
 
 - New deal levels (off MRP): groceries, fresh produce, household and personal care 40%, baby wipes 70%, shampoo 80%, electronics including phones and appliances 92%, cables/covers/headphones/power banks 95% (unchanged), home and everything else 90%. Proof of a real drop is still required. Electronics, personal care and baby wipes are now separate product types.

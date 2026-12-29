@@ -312,6 +312,12 @@ class Database:
         with self.conn() as c:
             return c.execute("SELECT * FROM scans WHERE started_at>=? AND started_at<? ORDER BY id", (start, end)).fetchall()
 
+    def last_list_reads(self, location_id: str) -> dict[str, int]:
+        """The latest scan that tried each list at this location."""
+        with self.conn() as c:
+            return dict(c.execute("SELECT x.category, MAX(x.scan_id) FROM scan_categories x JOIN scans s ON s.id=x.scan_id "
+                                  "WHERE s.location_id=? GROUP BY x.category", (location_id,)).fetchall())
+
     def scan_categories(self, scan_id: int) -> list[sqlite3.Row]:
         with self.conn() as c:
             return c.execute("SELECT * FROM scan_categories WHERE scan_id=?", (scan_id,)).fetchall()

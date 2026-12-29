@@ -265,6 +265,58 @@ def test_data_refusals_stop_the_scan():
         cap.stop_if_refused(SimpleNamespace(evaluate=lambda js: "Verify you are human"), [])
 
 
+# ------------------------------------------------------------------ lists that take turns, another pack's prices
+def _names(w, loc=LOC):
+    return [e["name"] for e in w.Scanner(w.db, w.cfg, loc, "schedule")._todays_lists()]
+
+
+def test_lists_take_turns_within_the_load_budget(world):
+    turn = [{"name": n, "search": n, "loads": 1, "turns": True} for n in ("onion", "curd", "bread")]
+    world.cfg["catchaprice"].update(lists=[{"name": "dal", "search": "dal", "loads": 2}, *turn], max_list_loads=4)
+    seen = []
+    for _ in range(3):
+        names = _names(world)
+        assert names[0] == "dal" and len(names) == 3
+        seen.append(names[1:])
+        world.scan([_card(300, 400)])
+    assert seen == [["onion", "curd"], ["onion", "bread"], ["onion", "curd"]]     # longest unread first, then as listed
+    assert _names(world, {"id": "b", "label": "B"}) == ["dal", "onion", "curd"]        # each location has its own turns
+
+
+def test_deal_is_not_called_ended_while_its_list_waits_for_its_turn(world):
+    _history(world)
+    world.scan([_card(100, 400)])
+    state = lambda: world.db.get_alert_state(f"{KEY}|blinkit|a")["state"]       # noqa: E731
+    mine = world.cfg["catchaprice"]["lists"][0]
+    mine["turns"] = True
+    other = {"name": "curd", "search": "curd", "loads": 96}
+    world.cfg["catchaprice"]["lists"] = [other, mine]
+    for _ in range(3):
+        world.scan([_card(300, 400, ZEPTO)])
+    assert state() == "active"
+    world.cfg["catchaprice"]["lists"] = [mine]
+    for _ in range(2):
+        world.scan([_card(300, 400, ZEPTO)])
+    assert state() == "ended"
+
+
+def test_prices_of_another_pack_under_the_same_number_prove_nothing(world):
+    """A perfume listed at MRP 799 for 639 became one at MRP 249 for 192: not a 70% price drop."""
+    _history(world, price=300)          # seen with MRP 400
+    world.scan([_card(75, 150)])
+    assert not world.notifier.sent
+    world.scan([_card(75, 390)])        # about the same MRP: a real drop
+    assert len(world.notifier.sent) == 1
+
+
+def test_loose_produce_keeps_its_history_when_the_mrp_moves(world):
+    _history(world, price=60)
+    onion = _card(20, 100, ("blinkit", "https://blinkit.com/prn/onion/prid/7"), name="Onion")
+    world.cfg["catchaprice"]["lists"][0]["name"] = "fruits, vegetables"
+    world.scan([onion])
+    assert len(world.notifier.sent) == 1
+
+
 # ------------------------------------------------------------------ settings, browser, rules
 def test_shipped_settings_alert_only_proven_drops():
     a = config.load_static_config()["alerts"]
@@ -273,15 +325,20 @@ def test_shipped_settings_alert_only_proven_drops():
 
 def test_groceries_are_read_checked_and_alerted_before_everything_else():
     lists = config.load_static_config()["catchaprice"]["lists"]      # deals are checked and sent in this order
-    grocery = [i for i, e in enumerate(lists) if e.get("category", "Electronics & Electricals") != "Electronics & Electricals"]
+    every_scan = [i for i, e in enumerate(lists) if not e.get("turns")]
     gadgets = [i for i, e in enumerate(lists) if "(electronics)" in e["name"]]
-    assert len(grocery) == 12 and max(grocery) < min(gadgets)
-    assert min(lists[i]["loads"] for i in grocery) > max(lists[i]["loads"] for i in gadgets)
+    everyday = [i for i, e in enumerate(lists) if e["name"] in ("onion", "tomato", "curd", "toor dal", "bread", "rice")]
+    assert len(everyday) == 6 and max(every_scan) < min(everyday) and max(everyday) < min(gadgets)
+    assert not any(lists[i].get("category") == "Electronics & Electricals" for i in every_scan)
 
 
 def test_configured_lists_stay_within_the_load_budget():
     c = config.load_static_config()["catchaprice"]
-    assert sum(e["loads"] for e in c["lists"]) <= c["max_list_loads"] <= 96
+    every_scan = sum(e["loads"] for e in c["lists"] if not e.get("turns"))
+    turns = sum(e["loads"] for e in c["lists"] if e.get("turns"))
+    assert c["max_list_loads"] <= 96
+    assert turns <= 2 * (c["max_list_loads"] - every_scan)      # each list comes up at least every second scan
+    assert len({e["name"] for e in c["lists"]}) == len(c["lists"])      # turns are counted by name
     assert c["min_interval_seconds"] >= 5 and c["max_product_checks"] <= 25
 
 

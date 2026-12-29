@@ -187,3 +187,12 @@ def test_cake_is_packaged_not_fruit(cfg):
 ])
 def test_phones_and_appliances_but_not_their_accessories(name, context, expected):
     assert classify(name, context, load_types(load_static_config())).id == expected
+
+
+@pytest.mark.parametrize("name,context,exp", [
+    ("Capsicum kitchen weighing scale", "capsicum", "other"), ("Capsicum cotton bath towel large size", "capsicum", "other"),
+    ("Joyo better home bucket 25 ltr ice cabbage", "cabbage", "other"), ("Green capsicum", "capsicum", "fresh"),
+    ("Fackelmann banana dividerslicer plastic", "banana", "other"), ("Lady s finger", "lady finger", "fresh"),
+    ("Puma men outer wear t shirt sweet grapes", "grapes", "other"), ("Fresho brinjal green round", "brinjal", "fresh")])
+def test_goods_found_by_a_vegetable_search_are_not_vegetables(cfg, name, context, exp):
+    assert kind(cfg, name, context) == exp

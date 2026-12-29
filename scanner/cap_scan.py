@@ -1,7 +1,7 @@
 """Scan of one location on Catch-A-Price: fixed category lists -> our own price
 history and deal rules -> product-page check -> alerts.
 
-Always the same lists, so that history builds up. Unlike QuickCompare this site
+The main lists are read in every scan and the others take turns, so that history builds up for all. Unlike QuickCompare this site
 shows no usable per-shop price history, so only our own observations can prove a drop."""
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ class CatchaScanner(LocationScanner):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.ccfg = self.cfg["catchaprice"]
+        self.lists_read: set[str] = set()
         self.loads = 0                      # list loads: a page or a scroll for more counts as one
 
     # ------------------------------------------------------------ site-specific steps
@@ -55,12 +56,33 @@ class CatchaScanner(LocationScanner):
                         or (c.get("qc_path") and self.db.get_product_path(m["product_key"]) == c["qc_path"]))
                    for m in self.db.muted_products())
 
+    def _was_looked_for(self, pk_plat: str) -> bool:
+        if pk_plat in self.keys_seen:
+            return True
+        key, platform = pk_plat.rsplit("|", 1)
+        last = self.db.latest_observation(self.loc["id"], platform, key)
+        unread = {e["name"] for e in self.ccfg["lists"]} - self.lists_read
+        return last is None or last["category"] not in unread
+
     # ------------------------------------------------------------ lists
+    def _todays_lists(self) -> list[dict]:
+        """The lists of this scan, in configured order: every fixed one, and of those that take turns
+        (`"turns": true`) the ones not read for longest, as many as the remaining loads allow."""
+        lists = self.ccfg["lists"]
+        last = self.db.last_list_reads(self.loc["id"])
+        room = self.ccfg["max_list_loads"] - sum(e["loads"] for e in lists if not e.get("turns"))
+        chosen = set()
+        for e in sorted((e for e in lists if e.get("turns")), key=lambda e: last.get(e["name"], 0)):
+            if e["loads"] <= room:
+                room -= e["loads"]
+                chosen.add(e["name"])
+        return [e for e in lists if not e.get("turns") or e["name"] in chosen]
+
     def _collect(self, s) -> bool:
         empty = 0
         seen: set[str] = set()
         shops: Counter = Counter()
-        for entry in self.ccfg["lists"]:
+        for entry in self._todays_lists():
             if self.loads >= self.ccfg["max_list_loads"]:
                 break
             self.progress(f"category: {entry['name']}")
@@ -88,6 +110,7 @@ class CatchaScanner(LocationScanner):
             if not rows:
                 continue        # possibly left on a browser error page: the next list opens a new one
             self._check_location(s)
+            self.lists_read.add(entry["name"])
             self._judge(s, entry, path, [r for r in rows if r["product_key"] not in seen])
             shops.update(r["platform"] for r in rows if r["product_key"] not in seen)
             seen |= {r["product_key"] for r in rows}

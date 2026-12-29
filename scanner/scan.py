@@ -646,6 +646,10 @@ class LocationScanner:
                 return card
         return None
 
+    def _was_looked_for(self, pk_plat: str) -> bool:
+        """Whether this scan could have seen the listing, so that not seeing it means something."""
+        return True
+
     def _evaluate(self, c: dict, now: datetime) -> tuple:
         """Qualify one product-page observation: (state key, decision, history, peers)."""
         hcfg = self.cfg["history"]
@@ -653,6 +657,9 @@ class LocationScanner:
         keys = self.db.identity_keys(self.loc["id"], c["platform"], c["product_key"])
         prior = [dict(r) for r in self.db.history(self.loc["id"], c["platform"], keys, self.scan_id,
                                                   since=iso(now - timedelta(days=30)))]
+        t = classify(" ".join(x for x in (c.get("brand"), c.get("name")) if x), c.get("category"), load_types(self.cfg))
+        if t.id != "fresh":     # the MRP of loose produce changes from day to day
+            prior = history.same_mrp(prior, c.get("mrp"))
         h = history.compute(prior, c.get("price"), now, hcfg["min_observations"], hcfg["min_span_hours"])
         peers = [p for p in c["peers"] if match(c.get("listing_brand"), c["listing_name"], c.get("pack_raw"),
                                                 p.get("listing_brand"), p["listing_name"], p.get("pack_raw"),
@@ -788,6 +795,8 @@ class LocationScanner:
             entry = decided.get(key)
             if entry is None:
                 pk_plat = key.rsplit("|", 1)[0]
+                if not self._was_looked_for(pk_plat):
+                    continue
                 if pk_plat in self.keys_seen:
                     self.db.upsert_alert_state(key, state="ended", unseen_count=0)
                 else:

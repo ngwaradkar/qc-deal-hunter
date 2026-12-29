@@ -63,8 +63,13 @@ def _words(words: tuple[str, ...]) -> re.Pattern | None:
 
 
 def _match(t: DealType, text: str) -> bool:
-    kw, ex = _words(t.keywords), _words(t.exclude)
-    return bool(kw and kw.search(text)) and not (ex and ex.search(text))
+    kw = _words(t.keywords)
+    return bool(kw and kw.search(text)) and not _excluded(t, text)
+
+
+def _excluded(t: DealType, text: str | None) -> bool:
+    ex = _words(t.exclude)
+    return bool(text and ex and ex.search(text))
 
 
 def _blocked_by_context(t: DealType, context: str | None) -> bool:
@@ -79,7 +84,7 @@ def classify(name: str | None, context: str | None, types: list[DealType], cfg: 
         for t in types[:-1]:
             if not (is_name or not t.name_only) or _blocked_by_context(t, context):
                 continue
-            if _match(t, text):
+            if _match(t, text) and (is_name or t.id != "fresh" or not _excluded(t, name)):   # "Capsicum" also makes scales
                 return t
     return types[-1]
 
