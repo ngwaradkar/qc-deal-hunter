@@ -60,6 +60,8 @@ class Session:
 def world(tmp_path, monkeypatch):
     cfg = copy.deepcopy(config.load_static_config())
     cfg.update(paused=False, source="catchaprice")
+    for t in cfg["deal_types"]:
+        t.pop("enough_off", None)      # the drop rule is tested here; test_genuine_deals.py covers big discounts
     cfg["alerts"]["alert_without_history"] = False      # tests below set it on where they need it
     cfg["catchaprice"]["lists"] = [{"name": "atta, rice, dal", "category": "Atta, Rice & Dal", "loads": 1}]
     w = SimpleNamespace(db=Database(tmp_path / "t.sqlite3"), cfg=cfg, notifier=Notifier(), lists=[], page=None, opened=[])

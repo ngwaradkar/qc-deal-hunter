@@ -15,6 +15,8 @@ ENABLED = {"blinkit", "zepto", "instamart", "bigbasket", "flipkart_minutes"}
 def cfg():
     c = copy.deepcopy(load_static_config())
     c["paused"] = False
+    for t in c["deal_types"]:
+        t.pop("enough_off", None)      # the drop rule is tested here; test_genuine_deals.py covers big discounts
     c["alerts"]["require_history"] = False   # tests below set it on where they need it
     c["alerts"]["alert_without_history"] = False
     return c

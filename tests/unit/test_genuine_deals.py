@@ -10,8 +10,11 @@ from intelligence.deal_types import load_types, required_drop
 from intelligence.history import HistoryStats
 
 
-def _cfg(require=True):
+def _cfg(require=True, big=False):
+    """`big`: with the shipped rule that food from 60% off needs no drop."""
     cfg = copy.deepcopy(config.load_static_config())
+    for t in cfg["deal_types"] if not big else ():
+        t.pop("enough_off", None)
     cfg["paused"] = False
     cfg.setdefault("alerts", {})["require_history"] = require
     cfg["alerts"]["alert_without_history"] = False
@@ -44,8 +47,8 @@ def _hist(usual=None, price=40.0):
                         sufficient=True, note="30-day median")
 
 
-def _eval(c, h, require=True):
-    cfg = _cfg(require)
+def _eval(c, h, require=True, big=False):
+    cfg = _cfg(require, big)
     return detector.evaluate(c, h, [], cfg, config.enabled_platforms(cfg) | {"bigbasket"},
                              datetime.now(timezone.utc), True)
 
@@ -138,3 +141,32 @@ def test_alert_says_it_is_cheaper_than_other_shops():
     assert first == "<b>Neutrogena Hydro Boost Serum 30 ml</b> · 30 ml" and "80% off" in second
     assert "75% below the cheapest other shop" in text and "₹738 cheaper than Blinkit" in text
     assert "not confirmed" not in text
+
+
+# ------------------------------------------------------------------ very big discounts on food need no drop
+def _onion(price, name="Onion", mrp=100.0):
+    return {**_staple(price), "name": name, "brand": None, "mrp": mrp, "category": "onion"}
+
+
+def test_food_from_60_percent_off_is_alerted_at_its_normal_price_and_says_so():
+    from types import SimpleNamespace
+    from notifications.formatting import deal_message
+    for h, words in ((_hist(usual=40.0), "About its usual price"), (_hist(), "not confirmed as a real drop")):
+        d = _eval(_onion(40.0), h, big=True)
+        assert d.status == "confirmed" and d.metrics["enough_off"] == 60
+        assert words in deal_message(_onion(40.0), d, h, [], {"label": "A"}, "new deal")[0]
+    assert _eval(_onion(41.0), _hist(usual=41.0, price=41.0), big=True).status == "rejected"      # 59% off still needs a drop
+
+
+def test_big_discount_is_no_deal_while_dearer_than_usual_or_than_another_shop():
+    assert _eval(_onion(40.0), _hist(usual=30.0), big=True).status == "rejected"
+    cfg = _cfg(big=True)
+    peer = {"platform": "zepto", "name": "Onion", "price": 30.0, "mrp": 100.0, "in_stock": True}
+    d = detector.evaluate(_onion(40.0), _hist(usual=40.0), [peer], cfg, config.enabled_platforms(cfg) | {"bigbasket"},
+                          datetime.now(timezone.utc), True)
+    assert d.status == "rejected"
+
+
+def test_only_food_and_household_skip_the_proof():
+    assert {t.id: t.enough_off for t in load_types(_cfg(big=True)) if t.enough_off} == {"staple": 60, "packaged": 60, "fresh": 60}
+    assert _eval({**_onion(4.0, "Capsicum umbrella"), "category": "capsicum"}, _hist(usual=4.0, price=4.0), big=True).status == "rejected"

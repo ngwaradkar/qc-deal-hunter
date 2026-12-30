@@ -27,6 +27,7 @@ class DealType:
     exclude: tuple[str, ...] = ()
     name_only: bool = False       # only the product name can select this type, never the search term
     exclude_context: tuple[str, ...] = ()   # category/search terms whose listings are never this type ("hair oil")
+    enough_off: float | None = None  # from this MRP discount the price needs no proof of a drop
     own_history_only: bool = False  # only our own tracked prices prove a drop, not QuickCompare's 7-day high
 
 
@@ -52,7 +53,8 @@ def _make(e: dict, good: float) -> DealType:
     return DealType(e["id"], e.get("label", e["id"]), good, hot, max(float(e["steal"]), hot),
                     float(e["min_below_usual"]) if e.get("min_below_usual") is not None else None,
                     tuple(e.get("keywords", ())), tuple(e.get("exclude", ())), bool(e.get("name_only", False)),
-                    tuple(e.get("exclude_context", ())), bool(e.get("own_history_only", False)))
+                    tuple(e.get("exclude_context", ())),
+                    float(e["enough_off"]) if e.get("enough_off") is not None else None, bool(e.get("own_history_only", False)))
 
 
 @lru_cache(maxsize=256)

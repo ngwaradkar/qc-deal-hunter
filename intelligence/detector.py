@@ -4,7 +4,7 @@ verification check passes, and, for types with a required drop (see
 our 30-day history when sufficient, else QuickCompare's 7-day price table.
 With `alerts.cheaper_than_other_shops_proves`, being that far below every other
 shop's price for the same product proves a deal too (`cheaper_elsewhere_pct`).
-Without any of these, such a deal is *promising* (listed, not alerted), unless
+From a type's `enough_off` discount, no drop is needed. Without any of these, such a deal is *promising* (listed, not alerted), unless
 `alerts.alert_without_history` lets it through, marked as unproven, on its own
 app's MRP (not one taken from other apps)."""
 from __future__ import annotations
@@ -189,6 +189,13 @@ def evaluate(c: dict, hist: HistoryStats, peers: list[dict], cfg: dict, enabled:
         d.metrics["below_other_shops_pct"] = elsewhere
         d.status = "confirmed"
         d.reasons = [f"{elsewhere:.1f}% below the cheapest other shop for the same product; {hist.note}"]
+    if d.status in ("promising", "rejected") and t.enough_off is not None and disc >= t.enough_off and not mrp_note \
+            and (hist.change_vs_usual_pct or 0) <= 10 \
+            and d.metrics.get("cross_platform_advantage_pct", 0) >= 0:      # dearer than usual or than elsewhere: no
+        # A very low price is worth knowing even when it is the normal one; the alert says which it is.
+        d.metrics["enough_off"] = t.enough_off
+        d.status = "confirmed"
+        d.reasons = [f"{disc:.1f}% below MRP (no drop needed from {t.enough_off:g}%); " + d.reasons[0]]
     d.metrics["tier"] = tier(disc, t)
     d.score = d.metrics["score"] = deal_score(disc, t, d.metrics.get("drop_vs_usual_pct"),
                                               d.metrics.get("cross_platform_advantage_pct"))

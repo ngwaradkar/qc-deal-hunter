@@ -687,7 +687,7 @@
       ]
     },
     {
-      "id": "staple",
+      "id": "staple", "enough_off": 60,
       "label": "Daily staple",
       "good": 40,
       "hot": 50,
@@ -856,7 +856,7 @@
       "name_only": true
     },
     {
-      "id": "packaged",
+      "id": "packaged", "enough_off": 60,
       "label": "Packaged & household",
       "good": 40,
       "hot": 55,
@@ -992,7 +992,7 @@
       "exclude": []
     },
     {
-      "id": "fresh",
+      "id": "fresh", "enough_off": 60,
       "label": "Fresh produce",
       "good": 40,
       "hot": 55,
@@ -1273,6 +1273,6 @@
     "serum",
     "perfume",
     "ear plug",
-    "item finder", "bucket", "laundry", "broom", "towel", "towels", "t shirt", "shirt", "hot bag", "dividerslicer", "planter"
+    "item finder", "bucket", "laundry", "broom", "towel", "towels", "t shirt", "shirt", "hot bag", "dividerslicer", "planter", "idol", "umbrella", "basket", "statue"
   ]
 }

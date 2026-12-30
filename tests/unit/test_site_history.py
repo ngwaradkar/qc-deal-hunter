@@ -34,6 +34,8 @@ def test_parse_price_history_table():
 def _cfg():
     cfg = copy.deepcopy(config.load_static_config())
     cfg["alerts"]["alert_without_history"] = False   # the proof rule itself is tested here
+    for t in cfg["deal_types"]:
+        t.pop("enough_off", None)      # the drop rule is tested here; test_genuine_deals.py covers big discounts
     return cfg
 
 

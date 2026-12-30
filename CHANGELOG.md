@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30
+
+- Groceries, fresh produce and household items from 60% off MRP are alerted without proof of a price drop (`"enough_off": 60` in `deal_types`), unless they cost over 10% more than usual or another shop sells the same item cheaper. The alert says when it is the normal price or when there is no history yet. Below 60%, and for everything else, a real drop is still required. In the stored scans of one day this adds about 50 products per location, most of them in the first scans, then a few a day.
+- Idols, umbrellas and baskets found by a food search are no longer judged as food.
+
 ## 2026-12-29
 
 - Far more everyday products are followed: 141 lists instead of 60, with the same page budget (96 loads per location). New are searches for common vegetables and fruits, dairy, dals, flours, oils and household goods, and 16 sub-sections (curd, spices, dry fruits, chips…). The 12 main sections are read in every scan (2 screens instead of 4); all other lists take turns (`"turns": true`), longest unread first, each at least every second scan. In a test of 66 of these searches, 93 of the 102 offers at the deal levels had never been seen by the old lists.
